@@ -50,8 +50,10 @@ class Plan:
     week: tuple
     reduced: float
     comfort: float
+    adaptive: bool | None = None
 
     def __post_init__(self):
+        check(self.adaptive is None or type(self.adaptive) is bool)
         check(len(self.week) == 672 and any(self.week))
         for t in (self.reduced, self.comfort):
             check(type(t) in (float, int) and 8 <= t <= 28 and t * 2 == int(t * 2))
@@ -75,7 +77,11 @@ class Plan:
         ] or [{"time": 0, "temperaturePreset": "comfort"}]
 
     def fields(self):
-        result = {"reduced": self.reduced, "comfort": self.comfort}
+        result = {
+            "reduced": self.reduced,
+            "comfort": self.comfort,
+            "adaptive": self.adaptive,
+        }
         for d, key in enumerate(DAYS):
             row = self.week[d * 96 : (d + 1) * 96]
             periods = []
@@ -99,7 +105,7 @@ class Plan:
                     check(a < b and not any(row[a:b]))
                     row[a:b] = [True] * (b - a)
             week.extend(row)
-        return cls(tuple(week), data["reduced"], data["comfort"])
+        return cls(tuple(week), data["reduced"], data["comfort"], data.get("adaptive"))
 
     @classmethod
     def read(cls, unit):
@@ -162,7 +168,10 @@ class Plan:
         reduced, comfort = temp("reduced"), temp("comfort")
         require(reduced <= comfort, "reduced > comfort")
         require(any(week), "weekly.no_comfort")
-        plan = cls(tuple(week), reduced, comfort)
+        adaptive = interface.get("adaptiveHeatingModeEnabled")
+        plan = cls(
+            tuple(week), reduced, comfort, adaptive if type(adaptive) is bool else None
+        )
         require(plan.events() == events, "weekly.transitions")
         return plan
 
@@ -175,4 +184,9 @@ class Plan:
                 body.setdefault("interfaces", {}).setdefault("thermostatInterface", {})[
                     p + "Temperature"
                 ] = {"mode": "temperature", "celsius": getattr(new, p)}
+        if self.adaptive != new.adaptive:
+            check(self.adaptive is not None and new.adaptive is not None)
+            body.setdefault("interfaces", {}).setdefault("thermostatInterface", {})[
+                "adaptiveHeatingModeEnabled"
+            ] = new.adaptive
         return body

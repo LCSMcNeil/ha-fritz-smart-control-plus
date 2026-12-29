@@ -48,7 +48,7 @@
       },
       "edit": {
         "title": "{name} · Wochenplan",
-        "description": "**Komfort {comfort}** · Eco {eco}\n\n{week}\n\nWähle einen Tag zum Bearbeiten oder Kopieren. Erst die Bestätigung in der Vorschau speichert den Entwurf.",
+        "description": "**Komfort {comfort}** · Eco {eco}  \nAdaptiver Heizbeginn · **{adaptive}**\n\n{week}\n\nWähle einen Tag zum Bearbeiten oder Kopieren. Erst die Bestätigung in der Vorschau speichert den Entwurf.",
         "data": {
           "action": "Weiter zu"
         }
@@ -92,11 +92,12 @@
         }
       },
       "temperatures": {
-        "title": "{name} · Temperaturen",
-        "description": "Beide Werte gelten für alle sieben Tage.",
+        "title": "{name} · Temperaturen & Heizbeginn",
+        "description": "Die Einstellungen gelten für die ganze Woche. Mit adaptivem Heizbeginn kann der Regler vor dem eingetragenen Zeitpunkt vorheizen. Der Schalter erscheint nur, wenn die Box die Einstellung meldet.",
         "data": {
           "comfort": "Komfort",
-          "reduced": "Eco"
+          "reduced": "Eco",
+          "adaptive": "Adaptiver Heizbeginn"
         }
       }
     },

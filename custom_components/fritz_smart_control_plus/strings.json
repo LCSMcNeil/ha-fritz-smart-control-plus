@@ -48,7 +48,7 @@
       },
       "edit": {
         "title": "{name} · Weekly schedule",
-        "description": "**Comfort {comfort}** · Eco {eco}\n\n{week}\n\nPick a day to edit or copy. Only confirmation in the preview saves your draft.",
+        "description": "**Comfort {comfort}** · Eco {eco}  \nAdaptive heating · **{adaptive}**\n\n{week}\n\nPick a day to edit or copy. Only confirmation in the preview saves your draft.",
         "data": {
           "action": "Go to"
         }
@@ -92,11 +92,12 @@
         }
       },
       "temperatures": {
-        "title": "{name} · Temperatures",
-        "description": "Both settings apply to all seven days.",
+        "title": "{name} · Temperatures & adaptive heating",
+        "description": "Applies all week. Adaptive heating allows preheating before a comfort period. The switch appears only when the router reports this setting.",
         "data": {
           "comfort": "Comfort",
-          "reduced": "Eco"
+          "reduced": "Eco",
+          "adaptive": "Adaptive heating"
         }
       }
     },

@@ -272,3 +272,37 @@ class Days(unittest.IsolatedAsyncioTestCase):
         result = await f.async_step_copy(form["data_schema"]({}))
         self.assertEqual(result["step_id"], "day")
         self.assertEqual(f.new, f.old)
+
+    async def test_switch(self):
+        f = self.f
+        raw = unit(plan())
+        interface = raw["interfaces"]["thermostatInterface"]
+        interface.update(isAdaptiveActive=False, adaptiveHeatingModeEnabled=True)
+        f.old = f.new = Plan.read(raw)
+        form = await f.async_step_temperatures()
+        self.assertTrue(form["data_schema"]({})["adaptive"])
+        await f.async_step_temperatures(form["data_schema"]({"adaptive": False}))
+        self.assertEqual(
+            f.old.patch(f.new),
+            {
+                "interfaces": {
+                    "thermostatInterface": {"adaptiveHeatingModeEnabled": False}
+                }
+            },
+        )
+        preview = await f.async_step_confirm()
+        self.assertIn("Ein → Aus", preview["description_placeholders"]["changes"])
+
+    async def test_missing(self):
+        raw = unit(plan())
+        raw["interfaces"]["thermostatInterface"]["isAdaptiveActive"] = True
+        self.f.old = self.f.new = Plan.read(raw)
+        form = await self.f.async_step_temperatures()
+        self.assertNotIn("adaptive", form["data_schema"]({}))
+
+    async def test_copy_preserves(self):
+        f = self.f
+        f.old = f.new = plan(adaptive=True)
+        await f.async_step_copy({"targets": ["wed", "fri"]})
+        self.assertTrue(f.new.adaptive)
+        self.assertEqual(list(f.old.patch(f.new)), ["timer"])

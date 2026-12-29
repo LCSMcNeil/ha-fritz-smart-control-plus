@@ -231,13 +231,21 @@ class Editor(config_entries.OptionsFlow):
                 strict=True,
             )
         )
-        self.labels.update(comfort=self.tr("Komfort", "Comfort"), reduced="Eco")
+        self.labels.update(
+            comfort=self.tr("Komfort", "Comfort"),
+            reduced="Eco",
+            adaptive=self.tr("Adaptiver Heizbeginn", "Adaptive heating"),
+        )
         return await self.async_step_edit()
 
     def tr(self, de, en):
         return de if self.de else en
 
     def display(self, key, value):
+        if key == "adaptive":
+            if value is None:
+                return self.tr("Nicht verfügbar", "Unavailable")
+            return self.tr("Ein", "On") if value else self.tr("Aus", "Off")
         if key in DAYS:
             return value if value != "-" else self.tr("Ganztägig Eco", "Eco all day")
         return (f"{value:g}".replace(".", ",") if self.de else f"{value:g}") + " °C"
@@ -263,13 +271,16 @@ class Editor(config_entries.OptionsFlow):
         if self.new != self.old:
             options["preview"] = self.tr("Änderungen prüfen", "Review changes")
         options.update({d: self.labels[d] for d in DAYS})
-        options["temperatures"] = self.tr("Temperaturen ändern", "Change temperatures")
+        options["temperatures"] = self.tr(
+            "Temperaturen & Heizbeginn", "Temperatures & adaptive heating"
+        )
         return self.async_show_form(
             step_id="edit",
             data_schema=vol.Schema({vol.Required("action"): choices(options)}),
             description_placeholders={
                 "name": self.name,
                 "week": self.overview(DAYS),
+                "adaptive": self.display("adaptive", self.new.adaptive),
                 "comfort": self.display("comfort", fields["comfort"]),
                 "eco": self.display("reduced", fields["reduced"]),
             },
@@ -401,6 +412,9 @@ class Editor(config_entries.OptionsFlow):
                         **self.new.fields(),
                         "comfort": user_input["comfort"],
                         "reduced": user_input["reduced"],
+                        "adaptive": user_input.get("adaptive", self.new.adaptive)
+                        if self.old.adaptive is not None
+                        else None,
                     }
                 )
             except ValueError:
@@ -420,6 +434,8 @@ class Editor(config_entries.OptionsFlow):
                     }
                 )
             )
+        if self.old.adaptive is not None:
+            schema[vol.Required("adaptive", default=self.new.adaptive)] = bool
         return self.async_show_form(
             step_id="temperatures",
             data_schema=vol.Schema(schema),
