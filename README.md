@@ -1,2 +1,31 @@
-# ha-fritz-smart-control-plus
-Advanced FRITZ!Box Smart Home integration for Home Assistant
+# FRITZ!Smart Control Plus
+
+**0.1.0 · Testversion für Home Assistant ab 2025.10**
+
+Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Mit simulierten Antworten getestet. Die Prüfung an einer realen Box steht aus.
+
+## Installation über HACS
+
+1. In HACS im Menü oben rechts **Benutzerdefinierte Repositories** öffnen.
+2. `https://github.com/LCSMcNeil/ha-fritz-smart-control-plus` als **Integration** hinzufügen.
+3. **FRITZ!Smart Control Plus** herunterladen und Home Assistant neu starten.
+4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Den aus Home Assistant erreichbaren Host, HTTPS-Port, SHA-256-Fingerabdruck des Box-Zertifikats und einen lokalen FRITZ!Box-Benutzer eintragen. Den Fingerabdruck über eine bereits vertrauenswürdige Verbindung prüfen. Doppelpunkte sind erlaubt.
+5. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
+
+## Erster Test ohne Schreiben
+
+Unter **Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** ein Thermostat auswählen. Alle sieben Tage und beide Temperaturen mit der Box vergleichen. Den Dialog schließen. Das Einrichten und Öffnen sendet keine Heizbefehle. Es entstehen keine Entitäten oder Automationen.
+
+## Wochenplan ändern
+
+- Den alten Plan vorher sichern, etwa per Screenshot. Die Zeitfenster wiederholen sich jede Woche. Änderungen können sofort wirken.
+- Je Tag Komfortzeiten wie `05:30-06:00, 17:00-21:30` eintragen. Alle übrigen Zeiten sind Eco. `-` steht für einen ganzen Eco-Tag. Über Mitternacht zwei Tage verwenden, etwa `22:00-24:00` und `00:00-06:00`.
+- Viertelstunden, maximal vier Wechsel je Richtung und Tag. Die ganze Woche ausschließlich Eco ist im wöchentlichen Timer nicht zulässig. Temperaturen von 8 bis 28 °C in 0,5-Grad-Schritten gelten für alle entsprechenden Phasen des Reglers.
+- Vorschau prüfen. Erst ein gesetzter Haken und das Absenden der Bestätigung erlauben einen einzelnen Schreibversuch. Für Zeitänderungen wird die gesamte Wochenliste gesendet. Geänderte Temperaturen werden separat als Felder desselben Aufrufs übermittelt.
+- Direkt vorher wird der Plan erneut gelesen, danach mit dem gewünschten Ergebnis verglichen. Keine parallelen Änderungen vornehmen. Zwischen Lesen und Schreiben bleibt ein kurzes Zeitfenster. Bei unklarem Ausgang direkt in der Box prüfen. Kein automatischer Wiederholungsversuch oder Rollback. Die Prüfung bestätigt die gespeicherte Konfiguration, keine Ventilbewegung.
+
+Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppen, Vorlagen, Boost, adaptive Einstellungen und Ventildiagnose bleiben außerhalb dieser Version. Ein vorhandener Ventildienst kann unabhängig weiterlaufen.
+
+## Entwicklung
+
+Mit installiertem Home Assistant im Projektverzeichnis `python -m unittest discover -s tests` ausführen. Die Tests verwenden simulierte Geräte. Keine Netzwerkverbindung zur Box erforderlich.

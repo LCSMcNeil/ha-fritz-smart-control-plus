@@ -1,0 +1,73 @@
+{
+  "title": "FRITZ!Smart Control Plus",
+  "config": {
+    "step": {
+      "user": {
+        "title": "FRITZ!Box",
+        "description": "Enter the trusted HTTPS certificate SHA-256 fingerprint. Schedules require configuration access.",
+        "data": {
+          "host": "Host",
+          "port": "HTTPS port",
+          "pin": "SHA-256",
+          "user": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "connection": "Check connectivity, HTTPS, certificate and login.",
+      "empty": "No connected standalone thermostats found.",
+      "login": "Login or access denied.",
+      "pin": "Certificate mismatch.",
+      "format": "Enter host without https:// and 64 hex digits for SHA-256."
+    },
+    "abort": {
+      "already_configured": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open schedule",
+        "data": {
+          "uid": "Thermostat"
+        }
+      },
+      "edit": {
+        "title": "Weekly schedule for {name}",
+        "description": "Comfort periods in 15-minute steps, e.g. 05:30-06:00, 17:00-21:30. Use - for all-day Eco. Split at midnight. Temperatures apply all week. Continue to preview.",
+        "data": {
+          "mon": "Mon",
+          "tue": "Tue",
+          "wed": "Wed",
+          "thu": "Thu",
+          "fri": "Fri",
+          "sat": "Sat",
+          "sun": "Sun",
+          "comfort": "Comfort",
+          "reduced": "Eco"
+        }
+      },
+      "confirm": {
+        "title": "Review changes for {name}",
+        "description": "COMFORT and REDUCED (Eco) apply all week. Changes may take effect immediately. Leave unchecked to cancel.\n\n{changes}",
+        "data": {
+          "save": "Save once on FRITZ!Box and verify"
+        }
+      }
+    },
+    "error": {
+      "invalid": "Check periods and temperatures. Up to four switches each way per day. At least one weekly comfort period. Eco cannot exceed comfort."
+    },
+    "abort": {
+      "connection": "Check connectivity, HTTPS, certificate and login.",
+      "empty": "No connected standalone thermostats found.",
+      "unchanged": "Schedule unchanged.",
+      "cancelled": "Cancelled without saving.",
+      "access": "Configuration access denied.",
+      "changed": "Device or schedule changed. Reopen editor.",
+      "unsupported": "Unsupported schedule. No change.",
+      "verification": "Save result uncertain. Check the FRITZ!Box before retrying."
+    }
+  }
+}
