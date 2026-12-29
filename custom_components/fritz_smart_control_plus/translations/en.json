@@ -47,23 +47,15 @@
         }
       },
       "edit": {
-        "title": "Weekly schedule for {name}",
-        "description": "Comfort periods in 15-minute steps, e.g. 05:30-06:00, 17:00-21:30. Use - for all-day Eco. Split at midnight. Temperatures apply all week. Continue to preview.",
+        "title": "{name} · Weekly schedule",
+        "description": "**Comfort {comfort}** · Eco {eco}\n\n{week}\n\nPick a day to edit or copy. Only confirmation in the preview saves your draft.",
         "data": {
-          "mon": "Mon",
-          "tue": "Tue",
-          "wed": "Wed",
-          "thu": "Thu",
-          "fri": "Fri",
-          "sat": "Sat",
-          "sun": "Sun",
-          "comfort": "Comfort",
-          "reduced": "Eco"
+          "action": "Go to"
         }
       },
       "confirm": {
         "title": "Review changes for {name}",
-        "description": "COMFORT and REDUCED (Eco) apply all week. Changes may take effect immediately. Leave unchecked to cancel.\n\n{changes}",
+        "description": "{changes}\n\nChanges may apply immediately. Leave unchecked to return to the draft.",
         "data": {
           "save": "Save once on FRITZ!Box and verify"
         }
@@ -74,10 +66,44 @@
         "data": {
           "trust": "I trust this certificate"
         }
+      },
+      "day": {
+        "title": "{name} · {day}",
+        "description": "**Comfort periods**\n\n{times}\n\nSelect a period to edit or delete.",
+        "data": {
+          "action": "Period or action"
+        }
+      },
+      "copy": {
+        "title": "Copy {day}",
+        "description": "**{name}** · {times}\n\nAll comfort periods from {day} replace those of the selected days in the draft. Leave empty to go back.",
+        "data": {
+          "targets": "Copy to"
+        }
+      },
+      "period": {
+        "title": "{day} · Comfort period",
+        "description": "Current periods\n\n{times}\n\nSplit overnight periods at 24:00 and start again at 00:00 the following day.",
+        "data": {
+          "start": "From",
+          "end": "Until",
+          "delete": "Remove this period",
+          "back": "Back without changes"
+        }
+      },
+      "temperatures": {
+        "title": "{name} · Temperatures",
+        "description": "Both settings apply to all seven days.",
+        "data": {
+          "comfort": "Comfort",
+          "reduced": "Eco"
+        }
       }
     },
     "error": {
-      "invalid": "Check periods and temperatures. Up to four switches each way per day. At least one weekly comfort period. Eco cannot exceed comfort."
+      "invalid": "Check periods and temperatures. Up to four switches each way per day. At least one weekly comfort period. Eco cannot exceed comfort.",
+      "overlap": "This period overlaps another comfort period.",
+      "range": "Select both times. End must be after start."
     },
     "abort": {
       "connection": "Check connectivity, HTTPS, certificate and login.",

@@ -47,23 +47,15 @@
         }
       },
       "edit": {
-        "title": "Wochenplan für {name}",
-        "description": "Komfortzeiten im 15-Minuten-Raster, z. B. 05:30-06:00, 17:00-21:30. Ein Minuszeichen bedeutet ganztägig Eco. Über Mitternacht aufteilen. Temperaturen gelten für die ganze Woche. Weiter zur Vorschau.",
+        "title": "{name} · Wochenplan",
+        "description": "**Komfort {comfort}** · Eco {eco}\n\n{week}\n\nWähle einen Tag zum Bearbeiten oder Kopieren. Erst die Bestätigung in der Vorschau speichert den Entwurf.",
         "data": {
-          "mon": "Mo",
-          "tue": "Di",
-          "wed": "Mi",
-          "thu": "Do",
-          "fri": "Fr",
-          "sat": "Sa",
-          "sun": "So",
-          "comfort": "Komfort",
-          "reduced": "Eco"
+          "action": "Weiter zu"
         }
       },
       "confirm": {
         "title": "Änderungen für {name} prüfen",
-        "description": "MON bis SUN entsprechen Montag bis Sonntag. COMFORT und REDUCED (Eco) gelten für die gesamte Woche. Die Änderung kann sofort wirken. Ohne Haken wird abgebrochen.\n\n{changes}",
+        "description": "{changes}\n\nDie Änderung kann sofort wirken. Ohne Haken geht es zurück zum Entwurf.",
         "data": {
           "save": "Einmalig in der FRITZ!Box speichern und prüfen"
         }
@@ -74,10 +66,44 @@
         "data": {
           "trust": "Ich vertraue diesem Zertifikat"
         }
+      },
+      "day": {
+        "title": "{name} · {day}",
+        "description": "**Komfortzeiten**\n\n{times}\n\nWähle eine Zeit zum Ändern oder Löschen.",
+        "data": {
+          "action": "Zeit oder Aktion"
+        }
+      },
+      "copy": {
+        "title": "{day} kopieren",
+        "description": "**{name}** · {times}\n\nAlle Komfortzeiten vom {day} ersetzen die Zeiten der ausgewählten Tage im Entwurf. Ohne Auswahl kommst du zurück.",
+        "data": {
+          "targets": "Übernehmen für"
+        }
+      },
+      "period": {
+        "title": "{day} · Komfortzeit",
+        "description": "Bisherige Zeiten\n\n{times}\n\nFür eine Phase über Mitternacht bis 24:00 planen und am Folgetag ab 00:00 fortsetzen.",
+        "data": {
+          "start": "Von",
+          "end": "Bis",
+          "delete": "Diese Komfortzeit entfernen",
+          "back": "Zurück ohne Änderung"
+        }
+      },
+      "temperatures": {
+        "title": "{name} · Temperaturen",
+        "description": "Beide Werte gelten für alle sieben Tage.",
+        "data": {
+          "comfort": "Komfort",
+          "reduced": "Eco"
+        }
       }
     },
     "error": {
-      "invalid": "Zeiten, Überschneidungen und Temperaturen prüfen. Maximal vier Wechsel je Richtung pro Tag. Mindestens eine Komfortphase pro Woche. Eco höchstens so hoch wie Komfort."
+      "invalid": "Zeiten, Überschneidungen und Temperaturen prüfen. Maximal vier Wechsel je Richtung pro Tag. Mindestens eine Komfortphase pro Woche. Eco höchstens so hoch wie Komfort.",
+      "overlap": "Diese Zeit überschneidet sich mit einer anderen Komfortzeit.",
+      "range": "Bitte Anfang und Ende wählen. Das Ende muss nach dem Anfang liegen."
     },
     "abort": {
       "connection": "FRITZ!Box nicht erreichbar. HTTPS, Zertifikat und Anmeldung prüfen.",

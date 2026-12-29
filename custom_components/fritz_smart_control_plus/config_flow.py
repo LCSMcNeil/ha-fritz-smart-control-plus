@@ -8,7 +8,17 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from . import DOMAIN, api
-from .plan import DAYS, Plan
+from .plan import DAYS, Plan, clock
+
+
+def choices(options, multiple=False):
+    return selector.SelectSelector(
+        {
+            "options": [{"value": v, "label": label} for v, label in options.items()],
+            "mode": "list",
+            "multiple": multiple,
+        }
+    )
 
 
 def fingerprint(pin):
@@ -194,33 +204,224 @@ class Editor(config_entries.OptionsFlow):
             )
         except api.ERRORS:
             return self.async_abort(reason="connection")
+        self.new = self.old
+        self.de = str(self.hass.config.language).startswith("de")
+        self.labels = dict(
+            zip(
+                DAYS,
+                (
+                    "Montag",
+                    "Dienstag",
+                    "Mittwoch",
+                    "Donnerstag",
+                    "Freitag",
+                    "Samstag",
+                    "Sonntag",
+                )
+                if self.de
+                else (
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                ),
+                strict=True,
+            )
+        )
+        self.labels.update(comfort=self.tr("Komfort", "Comfort"), reduced="Eco")
         return await self.async_step_edit()
 
+    def tr(self, de, en):
+        return de if self.de else en
+
+    def display(self, key, value):
+        if key in DAYS:
+            return value if value != "-" else self.tr("Ganztägig Eco", "Eco all day")
+        return (f"{value:g}".replace(".", ",") if self.de else f"{value:g}") + " °C"
+
+    def overview(self, days):
+        fields = self.new.fields()
+        return "\n".join(
+            f"- **{self.labels[k]}** · {self.display(k, fields[k])}" for k in days
+        )
+
     async def async_step_edit(self, user_input=None):
+        if user_input is not None:
+            action = user_input["action"]
+            if action == "preview" and self.new != self.old:
+                return await self.async_step_confirm()
+            if action == "temperatures":
+                return await self.async_step_temperatures()
+            if action in DAYS:
+                self.day = action
+                return await self.async_step_day()
+        fields = self.new.fields()
+        options = {}
+        if self.new != self.old:
+            options["preview"] = self.tr("Änderungen prüfen", "Review changes")
+        options.update({d: self.labels[d] for d in DAYS})
+        options["temperatures"] = self.tr("Temperaturen ändern", "Change temperatures")
+        return self.async_show_form(
+            step_id="edit",
+            data_schema=vol.Schema({vol.Required("action"): choices(options)}),
+            description_placeholders={
+                "name": self.name,
+                "week": self.overview(DAYS),
+                "comfort": self.display("comfort", fields["comfort"]),
+                "eco": self.display("reduced", fields["reduced"]),
+            },
+        )
+
+    def periods(self):
+        value = self.new.fields()[self.day]
+        return [] if value == "-" else value.split(", ")
+
+    async def async_step_day(self, user_input=None):
+        periods = self.periods()
+        if user_input is not None:
+            action = user_input["action"]
+            if action == "week":
+                return await self.async_step_edit()
+            if action == "copy":
+                return await self.async_step_copy()
+            self.index = None if action == "add" else int(action)
+            return await self.async_step_period()
+        options = {str(i): p for i, p in enumerate(periods)}
+        options.update(
+            add=self.tr("＋ Komfortzeit hinzufügen", "＋ Add comfort period"),
+            copy=self.tr("Tag kopieren", "Copy day"),
+            week=self.tr("Zur Wochenübersicht", "Back to week"),
+        )
+        return self.async_show_form(
+            step_id="day",
+            description_placeholders={
+                "day": self.labels[self.day],
+                "name": self.name,
+                "times": self.display(self.day, self.new.fields()[self.day]),
+            },
+            data_schema=vol.Schema({vol.Required("action"): choices(options)}),
+        )
+
+    async def async_step_copy(self, user_input=None):
+        fields = self.new.fields()
+        targets = {d: self.labels[d] for d in DAYS if d != self.day}
+        errors = {}
+        if user_input is not None:
+            selected = user_input.get("targets", [])
+            if not selected:
+                return await self.async_step_day()
+            if any(k not in targets for k in selected):
+                errors["base"] = "invalid"
+            else:
+                try:
+                    self.new = Plan.parse(
+                        {**fields, **dict.fromkeys(selected, fields[self.day])}
+                    )
+                except ValueError:
+                    errors["base"] = "invalid"
+                else:
+                    return await self.async_step_edit()
+        return self.async_show_form(
+            step_id="copy",
+            description_placeholders={
+                "day": self.labels[self.day],
+                "times": self.display(self.day, fields[self.day]),
+                "name": self.name,
+            },
+            data_schema=vol.Schema(
+                {vol.Optional("targets", default=[]): choices(targets, multiple=True)}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_period(self, user_input=None):
+        periods = self.periods()
+        errors = {}
+        if user_input is not None:
+            if user_input.get("back"):
+                return await self.async_step_day()
+            current = periods.copy()
+            if self.index is not None:
+                current.pop(self.index)
+            if self.index is None or not user_input.get("delete"):
+                start, end = user_input.get("start"), user_input.get("end")
+                if not start or not end or start >= end:
+                    errors["base"] = "range"
+                elif any(
+                    start < p.split("-")[1] and end > p.split("-")[0] for p in current
+                ):
+                    errors["base"] = "overlap"
+                else:
+                    current.append(f"{start}-{end}")
+            if not errors:
+                try:
+                    self.new = Plan.parse(
+                        {**self.new.fields(), self.day: ", ".join(current) or "-"}
+                    )
+                except ValueError:
+                    errors["base"] = "invalid"
+                else:
+                    return await self.async_step_day()
+        defaults = {}
+        if self.index is not None:
+            defaults["start"], defaults["end"] = periods[self.index].split("-")
+        defaults.update(user_input or {})
+        schema = {}
+        for i, k in enumerate(("start", "end")):
+            key = (
+                vol.Required(k, default=defaults[k])
+                if k in defaults
+                else vol.Optional(k)
+            )
+            schema[key] = selector.SelectSelector(
+                {"options": [clock(n) for n in range(i, 96 + i)], "mode": "dropdown"}
+            )
+        if self.index is not None:
+            schema[vol.Optional("delete", default=False)] = bool
+        schema[vol.Optional("back", default=False)] = bool
+        return self.async_show_form(
+            step_id="period",
+            description_placeholders={
+                "day": self.labels[self.day],
+                "times": self.display(self.day, self.new.fields()[self.day]),
+            },
+            data_schema=vol.Schema(schema),
+            errors=errors,
+        )
+
+    async def async_step_temperatures(self, user_input=None):
         errors = {}
         if user_input is not None:
             try:
-                self.new = Plan.parse(user_input)
+                self.new = Plan.parse(
+                    {
+                        **self.new.fields(),
+                        "comfort": user_input["comfort"],
+                        "reduced": user_input["reduced"],
+                    }
+                )
             except ValueError:
                 errors["base"] = "invalid"
             else:
-                if self.old == self.new:
-                    return self.async_abort(reason="unchanged")
-                return await self.async_step_confirm()
-        fields = user_input or self.old.fields()
-        schema = {vol.Required(k, default=fields[k]): str for k in DAYS}
+                return await self.async_step_edit()
+        schema = {}
         for k in ("comfort", "reduced"):
-            schema[vol.Required(k, default=fields[k])] = selector.NumberSelector(
-                {
-                    "min": 8,
-                    "max": 28,
-                    "step": 0.5,
-                    "mode": selector.NumberSelectorMode.BOX,
-                    "unit_of_measurement": "°C",
-                }
+            schema[vol.Required(k, default=getattr(self.new, k))] = (
+                selector.NumberSelector(
+                    {
+                        "min": 8,
+                        "max": 28,
+                        "step": 0.5,
+                        "mode": selector.NumberSelectorMode.BOX,
+                        "unit_of_measurement": "°C",
+                    }
+                )
             )
         return self.async_show_form(
-            step_id="edit",
+            step_id="temperatures",
             data_schema=vol.Schema(schema),
             errors=errors,
             description_placeholders={"name": self.name},
@@ -230,7 +431,9 @@ class Editor(config_entries.OptionsFlow):
         if user_input is None:
             a, b = self.old.fields(), self.new.fields()
             diff = "\n".join(
-                f"- **{k.upper()}** {a[k]} → {b[k]}" for k in a if a[k] != b[k]
+                f"- **{self.labels[k]}** {self.display(k, a[k])} → {self.display(k, b[k])}"
+                for k in a
+                if a[k] != b[k]
             )
             return self.async_show_form(
                 step_id="confirm",
@@ -238,7 +441,7 @@ class Editor(config_entries.OptionsFlow):
                 description_placeholders={"name": self.name, "changes": diff},
             )
         if user_input.get("save") is not True:
-            return self.async_abort(reason="cancelled")
+            return await self.async_step_edit()
         entry = self.config_entry
         if entry.state != config_entries.ConfigEntryState.LOADED:
             return self.async_abort(reason="connection")

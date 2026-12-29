@@ -144,15 +144,19 @@ class Forms(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await flow.async_step_init())["step_id"], "init")
                 edit = await flow.async_step_init({"uid": "test 1"})
                 self.assertEqual(edit["step_id"], "edit")
-                self.assertEqual(edit["data_schema"]({})["mon"], "05:30-08:00")
-                preview = await flow.async_step_edit(plan(mon="05:30-06:00").fields())
+                self.assertIn("05:30-08:00", edit["description_placeholders"]["week"])
+                await flow.async_step_edit({"action": "mon"})
+                await flow.async_step_day({"action": "0"})
+                await flow.async_step_period({"start": "05:30", "end": "06:00"})
+                await flow.async_step_day({"action": "week"})
+                preview = await flow.async_step_edit({"action": "preview"})
                 self.assertIn(
                     "05:30-06:00", preview["description_placeholders"]["changes"]
                 )
                 self.assertEqual(transaction.call_count, 1)
                 result = await flow.async_step_confirm({"save": save})
                 self.assertEqual(transaction.call_count, 1 + int(save))
-                self.assertEqual(result["type"], "create_entry" if save else "abort")
+                self.assertEqual(result["type"], "create_entry" if save else "form")
 
 
 class Compatibility(unittest.TestCase):
@@ -189,3 +193,82 @@ class Compatibility(unittest.TestCase):
                 api.transact({}, "test 1", "Test", plan(), plan(comfort=22))
             self.assertEqual(caught.exception.field, "missing reducedTemperature")
             self.assertEqual(call.call_count, 1)
+
+
+class Days(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import asyncio
+
+        from custom_components.fritz_smart_control_plus.config_flow import Editor
+
+        self.f = Editor()
+        self.f.handler = "test"
+        self.f.hass = MagicMock()
+        self.f.hass.config.language = "de"
+        self.f.hass.async_add_executor_job = asyncio.to_thread
+        self.f.choices = {"x": "Test"}
+        with patch.object(
+            api, "transact", return_value=plan(tue="08:00-10:00", sun="12:00-13:00")
+        ):
+            await self.f.async_step_init({"uid": "x"})
+        await self.f.async_step_edit({"action": "mon"})
+
+    async def test_copy_all_periods(self):
+        f = self.f
+        for start, end in [("12:00", "12:45"), ("17:30", "18:00"), ("23:45", "24:00")]:
+            form = await f.async_step_day({"action": "add"})
+            result = await f.async_step_period(
+                form["data_schema"]({"start": start, "end": end})
+            )
+            self.assertEqual(result["step_id"], "day")
+        form = await f.async_step_day({"action": "copy"})
+        self.assertEqual(
+            (await f.async_step_copy(form["data_schema"]({"targets": ["tue", "thu"]})))[
+                "step_id"
+            ],
+            "edit",
+        )
+        fields = f.new.fields()
+        self.assertEqual(
+            fields["mon"], "05:30-08:00, 12:00-12:45, 17:30-18:00, 23:45-24:00"
+        )
+        self.assertEqual(fields["tue"], fields["mon"])
+        self.assertEqual(fields["thu"], fields["mon"])
+        self.assertEqual(fields["sun"], "12:00-13:00")
+        self.assertEqual(fields["wed"], "-")
+        self.assertEqual(f.new.comfort, 20)
+        preview = await f.async_step_edit({"action": "preview"})
+        self.assertIn("Dienstag", preview["description_placeholders"]["changes"])
+        self.assertIn("08:00-10:00", preview["description_placeholders"]["changes"])
+        self.assertEqual(
+            (await f.async_step_confirm({"save": False}))["step_id"], "edit"
+        )
+        self.assertEqual(f.new.fields(), fields)
+
+    async def test_overlap_invalid_and_delete(self):
+        f = self.f
+        await f.async_step_day({"action": "add"})
+        for a, b, reason in [
+            ("06:00", "09:00", "overlap"),
+            ("12:00", "09:00", "range"),
+        ]:
+            self.assertEqual(
+                (await f.async_step_period({"start": a, "end": b}))["errors"]["base"],
+                reason,
+            )
+            self.assertEqual(f.new, f.old)
+        await f.async_step_period({"back": True})
+        form = await f.async_step_day({"action": "0"})
+        await f.async_step_period(form["data_schema"]({"delete": True}))
+        self.assertEqual(f.new.fields()["mon"], "-")
+        await f.async_step_day({"action": "copy"})
+        await f.async_step_copy({"targets": ["tue"]})
+        self.assertEqual(f.new.fields()["tue"], "-")
+        self.assertEqual(f.new.fields()["sun"], "12:00-13:00")
+
+    async def test_copy_cancel(self):
+        f = self.f
+        form = await f.async_step_day({"action": "copy"})
+        result = await f.async_step_copy(form["data_schema"]({}))
+        self.assertEqual(result["step_id"], "day")
+        self.assertEqual(f.new, f.old)
