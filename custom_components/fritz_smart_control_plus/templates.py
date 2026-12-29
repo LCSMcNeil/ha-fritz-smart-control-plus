@@ -12,9 +12,15 @@ TEMP = "thermostatTemperature"
 TIME = "thermostatTimetable"
 
 
-def ensure(ok):
+class TemplateError(api.Problem):
+    def __init__(self, field):
+        self.field = field
+        super().__init__("unsafe_template")
+
+
+def ensure(ok, field="template"):
     if not ok:
-        raise api.Problem("unsafe_template")
+        raise TemplateError(field)
 
 
 def valid_id(uid):
@@ -62,16 +68,25 @@ class Snapshot:
 def read(call, uid):
     raw = call(ROOT + "/" + valid_id(uid))
     ensure(
-        raw["UID"] == uid and not raw.get("scenario") and raw.get("delayTime", 0) == 0
+        raw["UID"] == uid and not raw.get("scenario") and raw.get("delayTime", 0) == 0,
+        "UID / scenario / delayTime",
     )
     t = raw["template"]
-    ensure(t.get("memberType") == "thermostat" and t.get("isAutoCreated") is False)
+    ensure(
+        t.get("memberType") == "thermostat" and t.get("isAutoCreated") is False,
+        "memberType / isAutoCreated",
+    )
     ensure(
         set(t)
-        <= {"memberUnitUids", "memberType", "isAutoCreated", "timer", "interfaces"}
+        <= {"memberUnitUids", "memberType", "isAutoCreated", "timer", "interfaces"},
+        "template.keys",
     )
     rooms = targets(call, t["memberUnitUids"])
     interfaces = t.get("interfaces", {})
+    ensure(isinstance(interfaces, dict), "interfaces")
+    # Firmware may include empty objects for inactive interfaces.
+    interfaces = {key: value for key, value in interfaces.items() if value != {}}
+    ensure(raw.get("applyType") in ([TIME], [TEMP]), "applyType")
     timer = t.get("timer", {})
     before = {}
     if raw["applyType"] == [TIME] and not interfaces:
@@ -89,20 +104,26 @@ def read(call, uid):
     ensure(
         raw["applyType"] == [TEMP]
         and not timer
-        and set(interfaces) == {"thermostatInterface"}
+        and set(interfaces) == {"thermostatInterface"},
+        "timer / interfaces",
     )
     h = interfaces["thermostatInterface"]
     ensure(
-        set(h) == {"mode", "setPointTemperature"} and h["mode"] == "setPointTemperature"
+        set(h) == {"mode", "setPointTemperature"}
+        and h["mode"] == "setPointTemperature",
+        "thermostatInterface.mode / keys",
     )
     spec = h["setPointTemperature"]
     mode = spec["mode"]
-    ensure(mode in ("temperature", "comfort", "reduced"))
+    ensure(mode in ("temperature", "comfort", "reduced"), "setPointTemperature.mode")
     value = spec.get("celsius")
     if mode == "temperature":
-        ensure(set(spec) == {"mode", "celsius"} and valid_temp(value))
+        ensure(
+            set(spec) == {"mode", "celsius"} and valid_temp(value),
+            "setPointTemperature.celsius",
+        )
     else:
-        ensure(set(spec) == {"mode"})
+        ensure(set(spec) == {"mode"}, "setPointTemperature.keys")
     return Snapshot(raw, rooms, mode, value, None, before)
 
 

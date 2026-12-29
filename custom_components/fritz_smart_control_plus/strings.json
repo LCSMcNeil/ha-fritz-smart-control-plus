@@ -41,9 +41,9 @@
   "options": {
     "step": {
       "init": {
-        "title": "Schedules and templates",
+        "title": "Heating controls",
         "data": {
-          "uid": "Thermostat or heating templates"
+          "uid": "Choose a control or schedule"
         }
       },
       "edit": {
@@ -128,6 +128,26 @@
         "data": {
           "confirm": "Confirm selected action"
         }
+      },
+      "control": {
+        "title": "Temperature sensor and boost",
+        "data": {
+          "room": "Thermostat"
+        }
+      },
+      "duration": {
+        "title": "{name}",
+        "description": "Temperature sensor or internal offset · {sensor}\\n\\n{note}",
+        "data": {
+          "duration": "Action"
+        }
+      },
+      "boost_confirm": {
+        "title": "{name} · Boost",
+        "description": "Heat at full power for {minutes} minutes. The FRITZ!Box receives the end time directly. Leave unchecked to go back.",
+        "data": {
+          "confirm": "Start boost now"
+        }
       }
     },
     "error": {
@@ -146,7 +166,8 @@
       "unsupported": "Could not safely read the schedule. Check failed at {field}. No change.",
       "verification": "Result uncertain. Check the router before retrying.",
       "unsafe_template": "Unsupported template configuration.",
-      "duplicate": "Template name already taken."
+      "duplicate": "Template name already taken.",
+      "template_field": "Template blocked. Check {field}. No change."
     }
   },
   "entity": {

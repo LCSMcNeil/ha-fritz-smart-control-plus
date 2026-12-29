@@ -41,9 +41,9 @@
   "options": {
     "step": {
       "init": {
-        "title": "Heizpläne und Vorlagen",
+        "title": "Heizungssteuerung",
         "data": {
-          "uid": "Thermostat oder Heizvorlagen"
+          "uid": "Funktion oder Wochenplan auswählen"
         }
       },
       "edit": {
@@ -128,6 +128,26 @@
         "data": {
           "confirm": "Ausgewählte Aktion bestätigen"
         }
+      },
+      "control": {
+        "title": "Temperatursensor und Boost",
+        "data": {
+          "room": "Regler"
+        }
+      },
+      "duration": {
+        "title": "{name}",
+        "description": "Temperatursensor oder interner Offset · {sensor}\\n\\n{note}",
+        "data": {
+          "duration": "Aktion"
+        }
+      },
+      "boost_confirm": {
+        "title": "{name} · Boost",
+        "description": "Für {minutes} Minuten maximal heizen. Die FRITZ!Box erhält die Endzeit direkt. Ohne Haken geht es zurück.",
+        "data": {
+          "confirm": "Boost jetzt starten"
+        }
       }
     },
     "error": {
@@ -146,7 +166,8 @@
       "unsupported": "Heizplan konnte nicht sicher gelesen werden. Prüfstelle {field}. Keine Änderung.",
       "verification": "Ergebnis unklar. Vor einem weiteren Versuch direkt in der Box prüfen.",
       "unsafe_template": "Diese Vorlage kann nicht sicher verarbeitet werden.",
-      "duplicate": "Dieser Vorlagenname ist bereits vergeben."
+      "duplicate": "Dieser Vorlagenname ist bereits vergeben.",
+      "template_field": "Vorlage gesperrt. Prüfstelle {field}. Keine Änderung."
     }
   },
   "entity": {

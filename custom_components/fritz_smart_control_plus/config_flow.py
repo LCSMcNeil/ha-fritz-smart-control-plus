@@ -7,8 +7,8 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from . import DOMAIN, api, templates
-from .plan import DAYS, Plan, clock
+from . import DOMAIN, api, controls, templates
+from .plan import DAYS, Plan, Unsupported, clock
 
 
 def choices(options, multiple=False):
@@ -183,6 +183,10 @@ class Editor(config_entries.OptionsFlow):
                     {
                         vol.Required("uid"): vol.In(
                             {
+                                "__boost__": self.tr(
+                                    "Temperatursensor und Boost",
+                                    "Temperature sensor and boost",
+                                ),
                                 "__templates__": self.tr(
                                     "Heizvorlagen", "Heating templates"
                                 ),
@@ -192,6 +196,9 @@ class Editor(config_entries.OptionsFlow):
                     }
                 ),
             )
+        if user_input["uid"] == "__boost__":
+            self.control_cfg = dict(self.config_entry.data)
+            return await self.async_step_control()
         if user_input["uid"] == "__templates__":
             self.template_cfg = dict(self.config_entry.data)
             return await self.async_step_templates()
@@ -490,6 +497,39 @@ class Editor(config_entries.OptionsFlow):
         return self.async_create_entry(title="", data=dict(entry.options))
 
     def template_error(self, exc):
+        if isinstance(
+            exc,
+            (templates.TemplateError, Unsupported, KeyError, AttributeError, TypeError),
+        ):
+            field = (
+                exc.field
+                if isinstance(exc, templates.TemplateError)
+                else "weekly"
+                if isinstance(exc, Unsupported)
+                else type(exc).__name__
+            )
+            if (
+                isinstance(exc, KeyError)
+                and exc.args
+                and exc.args[0]
+                in (
+                    "UID",
+                    "name",
+                    "applyType",
+                    "memberUnitUids",
+                    "template",
+                    "mode",
+                    "interfaces",
+                    "timer",
+                    "thermostatInterface",
+                    "comfortTemperature",
+                    "reducedTemperature",
+                )
+            ):
+                field = exc.args[0]
+            return self.async_abort(
+                reason="template_field", description_placeholders={"field": field}
+            )
         reason = str(exc)
         if reason not in (
             "unsafe_template",
@@ -669,4 +709,88 @@ class Editor(config_entries.OptionsFlow):
                 )
             except api.ERRORS as exc:
                 return self.template_error(exc)
+        return self.async_create_entry(title="", data=dict(entry.options))
+
+    async def async_step_control(self, user_input=None):
+        if user_input is None:
+            return self.async_show_form(
+                step_id="control",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required("room"): choices(
+                            {k: f"{v} ({k})" for k, v in self.choices.items()}
+                        )
+                    }
+                ),
+            )
+        key = user_input["room"]
+        try:
+            self.control_status = await self.hass.async_add_executor_job(
+                controls.inspect, self.control_cfg, key, self.choices[key]
+            )
+        except api.ERRORS:
+            return self.async_abort(reason="connection")
+        return await self.async_step_duration()
+
+    async def async_step_duration(self, user_input=None):
+        status = self.control_status
+        if user_input is None:
+            options = {"back": self.tr("Zurück", "Back")}
+            if status.ready:
+                options.update({str(m): f"Boost · {m} min" for m in controls.MINUTES})
+            note = (
+                self.tr("Dauer auswählen", "Choose duration")
+                if status.ready
+                else self.tr(
+                    "Boost gesperrt oder bereits aktiv", "Boost unavailable or active"
+                )
+            )
+            return self.async_show_form(
+                step_id="duration",
+                description_placeholders={
+                    "name": status.name,
+                    "sensor": status.sensor,
+                    "note": note,
+                },
+                data_schema=vol.Schema(
+                    {vol.Required("duration", default="back"): choices(options)}
+                ),
+            )
+        if user_input["duration"] == "back":
+            return await self.async_step_control()
+        self.minutes = int(user_input["duration"])
+        return await self.async_step_boost_confirm()
+
+    async def async_step_boost_confirm(self, user_input=None):
+        status = self.control_status
+        if user_input is None:
+            return self.async_show_form(
+                step_id="boost_confirm",
+                description_placeholders={
+                    "name": f"{status.name} ({status.uid})",
+                    "minutes": str(self.minutes),
+                },
+                data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            )
+        if user_input.get("confirm") is not True:
+            return await self.async_step_duration()
+        entry = self.config_entry
+        if entry.state != config_entries.ConfigEntryState.LOADED:
+            return self.async_abort(reason="connection")
+        async with entry.runtime_data:
+            if (
+                entry.data != self.control_cfg
+                or entry.state != config_entries.ConfigEntryState.LOADED
+            ):
+                return self.async_abort(reason="changed")
+            try:
+                await self.hass.async_add_executor_job(
+                    controls.start, self.control_cfg, status, self.minutes
+                )
+            except api.ERRORS as exc:
+                return self.async_abort(
+                    reason=str(exc)
+                    if str(exc) in ("verification", "changed", "access")
+                    else "connection"
+                )
         return self.async_create_entry(title="", data=dict(entry.options))

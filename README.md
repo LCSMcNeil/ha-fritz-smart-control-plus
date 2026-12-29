@@ -1,6 +1,6 @@
-# FRITZ!Smart Control Plus
+# <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.3.0 · Testversion für Home Assistant ab 2025.10**
+**0.3.1 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -11,6 +11,16 @@ Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan ble
 3. **FRITZ!Smart Control Plus** herunterladen und Home Assistant neu starten.
 4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Adresse und HTTPS-Port bestätigen. Den automatisch angezeigten SHA-256-Fingerabdruck mit dem Zertifikat der Box über eine bereits vertrauenswürdige Verbindung vergleichen. Nur bei Übereinstimmung bestätigen und anschließend die Zugangsdaten in Home Assistant eingeben. Bei einem Zertifikatswechsel unter **Konfigurieren** beide Fingerabdrücke prüfen. Erst nach Bestätigung und erfolgreichem Abruf der Geräte wird der neue Wert gespeichert. Danach **Konfigurieren** erneut öffnen.
 5. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
+
+## Temperatursensor und Boost ab 0.3.1
+
+Unter **Konfigurieren → Temperatursensor und Boost** einen Regler wählen. Im internen Betrieb erscheint der manuelle Offset, im externen Betrieb der zugeordnete Sensor. Ein Strich steht für fehlende Informationen. Die Zuordnung wird nur gelesen. Der Offset im Supportexport allein zeigt nicht, welcher Sensor die Regelung bestimmt.
+
+**Boost** fordert maximale Heizleistung für 5, 10, 15, 20, 30, 45 oder 60 Minuten an. Erst die bestätigte Vorschau löst einen Schreibversuch aus. Bei gemeldetem Fenster-offen-Modus, aktivem Boost, Urlaub, Sommerbetrieb, API-Sperre oder fehlender Zustandsbestätigung bleibt die Aktion gesperrt. Externe Fensterkontakte außerhalb der Box werden nicht geprüft.
+
+Die Integration übermittelt die absolute Endzeit zusammen mit dem Boost an die FRITZ!Box und liest sie anschließend zurück. Home Assistant muss zum Abschalten keinen zweiten Befehl senden. Die Systemuhren müssen stimmen. Bei einem unklaren Ergebnis den Zustand und das Ende sofort in der FRITZ!Box kontrollieren. Die Rückmeldung bestätigt weder den Durchfluss noch die tatsächliche Abschaltung am Gerät. Vor einem unbeaufsichtigten Einsatz eine kurze Laufzeit vor Ort prüfen.
+
+Die REST-Schnittstelle dokumentiert eine Endzeit für den Sondermodus. Für einen beliebigen Sollwert fehlt diese Zusicherung. Es wird keine Rückstellautomation angelegt.
 
 ## Ventildiagnose ab 0.2.0
 
@@ -49,7 +59,7 @@ Unter **Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** ein T
 - Vorschau prüfen. Erst ein gesetzter Haken und das Absenden der Bestätigung erlauben einen einzelnen Schreibversuch. Für Zeitänderungen wird die gesamte Wochenliste gesendet. Geänderte Temperaturen werden separat als Felder desselben Aufrufs übermittelt.
 - Direkt vorher wird der Plan erneut gelesen, danach mit dem gewünschten Ergebnis verglichen. Keine parallelen Änderungen vornehmen. Zwischen Lesen und Schreiben bleibt ein kurzes Zeitfenster. Bei unklarem Ausgang direkt in der Box prüfen. Kein automatischer Wiederholungsversuch oder Rollback. Die Prüfung bestätigt die gespeicherte Konfiguration, keine Ventilbewegung.
 
-Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppenpläne und Boost-Steuerung sind im Editor nicht enthalten.
+Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppenpläne sind ausgeschlossen.
 
 ## Heizvorlagen ab 0.3.0
 
@@ -60,7 +70,20 @@ Unter **Konfigurieren → Heizvorlagen** eine Vorlage der FRITZ!Box auswählen o
 - Bestehende reine Wochen-, Komfort- und Eco-Vorlagen lassen sich ansehen und anwenden. Bearbeiten ist für Festtemperaturen verfügbar. Szenarien, gemischte Aktionen, verzögerte Vorlagen und Gruppen sind ausgeschlossen.
 - Ohne Haken kehrt die Bestätigung zur Vorschau oder zum Entwurf zurück. Schließen verwirft den Entwurf. Keine automatischen Auslösungen durch diese Integration.
 
-Die Vorlagenfunktion ist mit simulierten Antworten getestet. Vor dem ersten Anwenden Geräte und Zeiten mit der Box abgleichen.
+Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert die Prüfung leere Schnittstellenobjekte und meldet bei unbekannten Formaten die Prüfstelle. Die Kompatibilität der Detailansicht mit realen Vorlagen wird noch geprüft. Vor dem ersten Anwenden Geräte und Zeiten mit der Box abgleichen.
+
+## Kompatibilität
+
+| Funktion | Schnittstelle | Zugriff |
+|---|---|---|
+| Wochenplan, Komfort, Eco, adaptiver Heizbeginn | configuration/units | Lesen und bestätigt schreiben |
+| Sensorquelle und manueller Offset | temperatureOffset | Lesen |
+| Boost | boost.enabled und boost.endTime | Bestätigter Start mit Endzeit |
+| Heizvorlagen | configuration/templates und overview/templates | Anzeigen, feste Temperatur speichern, separat anwenden |
+| Ventilwerte | Lokaler Supportexport | Lesen |
+| Urlaubs- und Sommerzeiten, Fenstermodus | thermostatInterface | Nur als Schutzprüfung |
+
+Ab Home Assistant 2026.3 liegt das lokale Integrationssymbol im Ordner `brand`. Ältere Versionen zeigen eventuell ein Standardsymbol.
 
 ## Entwicklung
 

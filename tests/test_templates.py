@@ -105,3 +105,13 @@ class Templates(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.writes), 1)
             self.assertEqual(self.writes[0][0], t.ROOT if new else t.OVERVIEW + "/tpl")
             self.assertTrue(self.writes[0][2])
+
+    def test_empty_interfaces(self):
+        interfaces = self.raw["template"]["interfaces"]
+        interfaces["onOffInterface"] = {}
+        self.assertEqual(t.inspect_template({}, "tpl").value, 18)
+        interfaces["onOffInterface"] = {"controlMode": "toggle"}
+        with self.assertRaises(t.TemplateError) as error:
+            t.inspect_template({}, "tpl")
+        self.assertEqual(error.exception.field, "timer / interfaces")
+        self.assertFalse(self.writes)
