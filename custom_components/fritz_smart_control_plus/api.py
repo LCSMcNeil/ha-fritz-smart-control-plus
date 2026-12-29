@@ -6,10 +6,12 @@ import json
 import re
 import secrets
 import ssl
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager, suppress
 
+from . import valves
 from .plan import Plan, Unsupported
 
 
@@ -56,7 +58,7 @@ def connect(host, port, pin=None):
 
 
 @contextmanager
-def session(cfg):
+def session(cfg, *, diagnostics=False):
     def request(path, data=None, sid=None):
         headers = {"Connection": "close"}
         method = "GET"
@@ -107,7 +109,40 @@ def session(cfg):
             return json.loads(raw)
 
     try:
-        yield call
+
+        def collect():
+            units = valves.inventory(call("overview/units"))
+            if not units:
+                return {}
+            boundary = secrets.token_hex(18)
+            body = (
+                "".join(
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                    for k, v in (("sid", sid), ("SupportData", ""))
+                )
+                + f"--{boundary}--\r\n"
+            )
+            c = connect(cfg["host"], cfg["port"], cfg["pin"])
+            try:
+                c.sock.settimeout(240)
+                deadline = time.monotonic() + 300
+                c.request(
+                    "POST",
+                    "/cgi-bin/firmwarecfg",
+                    body.encode(),
+                    {
+                        "Content-Type": "multipart/form-data; boundary=" + boundary,
+                        "Connection": "close",
+                    },
+                )
+                response = c.getresponse()
+                if response.status != 200:
+                    raise Problem("export_failed")
+                return valves.parse(response, units, deadline=deadline)
+            finally:
+                c.close()
+
+        yield collect if diagnostics else call
     finally:
         with suppress(Exception):
             request(url, {"sid": sid, "logout": "1"})
@@ -156,3 +191,8 @@ def transact(cfg, uid, name, old=None, new=None):
         except ERRORS:
             raise Problem("verification") from None
         return new
+
+
+def read_valves(cfg):
+    with session(cfg, diagnostics=True) as collect:
+        return collect()

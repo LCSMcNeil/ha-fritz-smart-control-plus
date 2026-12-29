@@ -116,5 +116,33 @@
       "unsupported": "Heizplan konnte nicht sicher gelesen werden. Prüfstelle {field}. Keine Änderung.",
       "verification": "Speicherergebnis unklar. Direkt in der FRITZ!Box prüfen, bevor du es erneut versuchst."
     }
+  },
+  "entity": {
+    "sensor": {
+      "position": {
+        "name": "Ventilwert (Rohwert)"
+      },
+      "motions": {
+        "name": "Ventilbewegungen"
+      },
+      "steps": {
+        "name": "Motorschritte"
+      },
+      "last_message": {
+        "name": "Letzte Gerätenachricht"
+      },
+      "tist": {
+        "name": "TIST"
+      },
+      "temperature": {
+        "name": "Temperaturmeldung"
+      },
+      "offset": {
+        "name": "Temperatur-Offset"
+      },
+      "target": {
+        "name": "Solltemperatur (Diagnose)"
+      }
+    }
   }
 }

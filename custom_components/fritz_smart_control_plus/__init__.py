@@ -1,14 +1,21 @@
-"""On-demand editor for FRITZ!Box heating schedules."""
+"""FRITZ!Box weekly schedule editor and read-only valve diagnostics."""
 
 import asyncio
 
+from homeassistant.const import Platform
+
 DOMAIN = "fritz_smart_control_plus"
+PLATFORMS = [Platform.SENSOR]
 
 
 async def async_setup_entry(hass, entry):
     entry.runtime_data = asyncio.Lock()
+    if not entry.pref_disable_polling:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass, entry):
-    return not entry.runtime_data.locked()
+    if entry.runtime_data.locked():
+        return False
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

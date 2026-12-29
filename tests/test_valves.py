@@ -1,0 +1,163 @@
+"""Synthetic fixture only. Never check in support exports."""
+
+import io
+import unittest
+from datetime import UTC, datetime
+from threading import Lock
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from custom_components.fritz_smart_control_plus import api, sensor, valves
+
+AIN = "00000 0000001"
+OTHER = "00000 0000002"
+
+
+def thermostat(ain):
+    return {
+        "UID": ain,
+        "name": "Same name",
+        "unitType": "avmThermostat",
+        "isGroupUnit": False,
+        "isConnected": True,
+    }
+
+
+def fixture(uid=7, ain=AIN):
+    return f"""[aktive] ID {uid}, productname 'FRITZ!Smart Thermo 302'
+ule_id: {uid}, activ, name: OLD NAME
+time(last) validmsg: 1700000000, paging: 0
+valve_position: 254, valve_motions: 5, valve_steps: 123
+[Support Data for hkr-{uid} function avm_home_function_hkr_temp]
+heiztemp 40 [x] tsoll 44 [x] tist 35 [x] offset -3 [x]
+[Support Data for temp-{uid} function avm_home_function_temp]
+190 [x] Precise 189 [x]
+ [DEV] ain='{ain}', id={uid}
+"""
+
+
+def read(body, units=None):
+    return valves.parse(
+        io.BytesIO((body + "End Of Support Data\n").encode()),
+        valves.inventory(units or [thermostat(AIN)]),
+    )
+
+
+class Parser(unittest.TestCase):
+    def test_all_fields(self):
+        row = read(fixture())[AIN]
+        self.assertEqual(row["model"], "FRITZ!Smart Thermo 302")
+        self.assertEqual(
+            row["values"],
+            {
+                "position": 254,
+                "motions": 5,
+                "steps": 123,
+                "last_message": 1700000000,
+                "tist": 17.5,
+                "target": 22,
+                "offset": -1.5,
+                "temperature": 19,
+            },
+        )
+
+    def test_duplicate_names_and_new_device(self):
+        data = read(
+            fixture() + fixture(8, OTHER).replace("position: 254", "position: 0"),
+            [thermostat(OTHER), thermostat(AIN.replace(" ", ""))],
+        )
+        self.assertEqual(data[OTHER]["values"]["position"], 0)
+        self.assertEqual(data[AIN]["values"]["position"], 254)
+
+    def test_special_target(self):
+        self.assertNotIn(
+            "target", read(fixture().replace("tsoll 44", "tsoll 127"))[AIN]["values"]
+        )
+
+    def test_skip_missing_and_invalid(self):
+        for bad in [
+            fixture().replace("254", "255"),
+            fixture() + fixture(),
+            fixture() + f"[DEV] ain='{OTHER}', id=7\n",
+            fixture(8) + fixture(),
+            fixture(8, OTHER),
+        ]:
+            with self.assertRaises(ValueError):
+                read(bad)
+        self.assertEqual(
+            list(
+                read(
+                    fixture() + fixture(8, OTHER).replace("254", "255"),
+                    [thermostat(AIN), thermostat(OTHER)],
+                )
+            ),
+            [AIN],
+        )
+
+    def test_bounds(self):
+        with self.assertRaises(ValueError):
+            valves.parse(io.BytesIO(fixture().encode()), {})
+        with patch.object(valves, "LIMIT", 20), self.assertRaises(ValueError):
+            read(fixture())
+        with self.assertRaises(TimeoutError):
+            valves.parse(io.BytesIO(b""), {}, deadline=0)
+
+    def test_exclude_group(self):
+        self.assertFalse(valves.inventory([{**thermostat(AIN), "isGroupUnit": True}]))
+        self.assertTrue(valves.inventory([{**thermostat(AIN), "groupUid": "example"}]))
+
+    def test_session_lock(self):
+        lock = Lock()
+        with (
+            lock,
+            patch.object(api, "read_valves") as export,
+            self.assertRaises(api.Problem),
+        ):
+            sensor.collect({}, lock)
+        export.assert_not_called()
+
+    def test_existing_device(self):
+        registry = MagicMock()
+        self.assertEqual(
+            sensor.device_info(registry, AIN, {}), {"identifiers": {("fritzbox", AIN)}}
+        )
+        registry.async_get_device.return_value = None
+        self.assertEqual(
+            sensor.device_info(registry, AIN, read(fixture())[AIN])["name"], "Same name"
+        )
+
+    def test_availability(self):
+        coordinator = SimpleNamespace(data=read(fixture()), last_update_success=True)
+        s = sensor.ValveSensor(coordinator, AIN, "last_message", {})
+        self.assertEqual(s.native_value, datetime.fromtimestamp(1700000000, UTC))
+        coordinator.last_update_success = False
+        self.assertFalse(s.available)
+        coordinator.last_update_success = True
+        coordinator.data[AIN]["online"] = False
+        self.assertFalse(s.available)
+        coordinator.data = {}
+        self.assertIsNone(s.native_value)
+
+
+class Discovery(unittest.IsolatedAsyncioTestCase):
+    async def test_dynamic(self):
+        hass = MagicMock()
+        entry = MagicMock()
+        c = MagicMock()
+        c.data = read(fixture())
+        c.run.return_value = None
+        add = MagicMock()
+        with (
+            patch.object(sensor, "ValveCoordinator", return_value=c),
+            patch.object(sensor.dr, "async_get"),
+        ):
+            await sensor.async_setup_entry(hass, entry, add)
+        changed = c.async_add_listener.call_args.args[0]
+        changed()
+        changed()
+        add.assert_called_once()
+        self.assertEqual(len(add.call_args.args[0]), 8)
+        c.data[OTHER] = c.data[AIN]
+        changed()
+        self.assertEqual(add.call_count, 2)
+        self.assertEqual({s.ain for s in add.call_args.args[0]}, {OTHER})

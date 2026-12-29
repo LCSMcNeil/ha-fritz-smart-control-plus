@@ -116,5 +116,33 @@
       "unsupported": "Could not safely read the schedule. Check failed at {field}. No change.",
       "verification": "Save result uncertain. Check the FRITZ!Box before retrying."
     }
+  },
+  "entity": {
+    "sensor": {
+      "position": {
+        "name": "Valve position (raw)"
+      },
+      "motions": {
+        "name": "Valve movements"
+      },
+      "steps": {
+        "name": "Motor steps"
+      },
+      "last_message": {
+        "name": "Last device message"
+      },
+      "tist": {
+        "name": "TIST"
+      },
+      "temperature": {
+        "name": "Reported temperature"
+      },
+      "offset": {
+        "name": "Temperature offset"
+      },
+      "target": {
+        "name": "Target temperature (diagnostic)"
+      }
+    }
   }
 }

@@ -1,8 +1,8 @@
 # FRITZ!Smart Control Plus
 
-**0.1.4 · Testversion für Home Assistant ab 2025.10**
+**0.2.0 · Testversion für Home Assistant ab 2025.10**
 
-Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Mit simulierten Antworten getestet. Die Prüfung an einer realen Box steht aus.
+Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
 ## Installation über HACS
 
@@ -12,11 +12,31 @@ Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan ble
 4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Adresse und HTTPS-Port bestätigen. Den automatisch angezeigten SHA-256-Fingerabdruck mit dem Zertifikat der Box über eine bereits vertrauenswürdige Verbindung vergleichen. Nur bei Übereinstimmung bestätigen und anschließend die Zugangsdaten in Home Assistant eingeben. Bei einem Zertifikatswechsel unter **Konfigurieren** beide Fingerabdrücke prüfen. Erst nach Bestätigung und erfolgreichem Abruf der Geräte wird der neue Wert gespeichert. Danach **Konfigurieren** erneut öffnen.
 5. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
 
-**Neu in 0.1.4** – Tagesansicht mit mehreren Komfortzeiten, Mehrfachauswahl beim Kopieren und gemeinsamer Vorschau aller Änderungen.
+## Ventildiagnose ab 0.2.0
+
+**Auch bei bestehenden Installationen** startet nach dem Neustart ein lokaler Hintergrundabruf. Ein separater Container ist für die neuen Sensoren entbehrlich. Ein vorhandener Dienst oder eine REST-Konfiguration läuft unabhängig weiter und verursacht zusätzliche Exporte. Das Update ändert weder Heizpläne noch Dashboards.
+
+- Alle 15 Minuten lädt die Integration für alle Regler zusammen einen normalen Supportexport über HTTPS. Die Erzeugung kann mehrere Minuten dauern. Der Wochenplan-Editor bleibt währenddessen nutzbar.
+- Die Box muss dem eingerichteten Benutzer Zugriff auf die Supportdaten erlauben. Die Datei enthält vertrauliche Informationen. Sie wird zeilenweise im Arbeitsspeicher verarbeitet, weder gespeichert noch an externe Dienste übertragen. Nur die ausgewählten Messwerte gelangen als Sensoren in die HA-Historie. Keine Supportdatei in GitHub hochladen.
+- Unter **Geräte & Dienste** das jeweilige Thermostat öffnen. Die neuen Entitäten stehen in der Kategorie **Diagnose**. Die Erkennung gleicht die Geräteübersicht mit der AIN im Supportexport ab, auch wenn Namen doppelt vorkommen. Eine bestehende Gerätezuordnung der Integration `fritzbox` hat Vorrang. Ohne Treffer legt die Integration ein eigenes Gerät an.
+- Weitere Thermostate mit unterstütztem Datenformat kommen beim nächsten erfolgreichen Durchlauf hinzu. Nicht erreichbare Regler, fehlende Werte und fehlgeschlagene Abrufe erscheinen als nicht verfügbar. Entfernte Geräte werden nicht automatisch aus der Registry gelöscht.
+- Die Diagnose nutzt ein undokumentiertes Exportformat. Geprüft mit einem Export der FRITZ!Box 6660 Cable unter FRITZ!OS 8.51 mit FRITZ!Smart Thermo 302. Andere Firmwarestände und Modelle können abweichen.
+
+| Sensor | Bedeutung |
+| --- | --- |
+| Ventilwert (Rohwert) | 0 bis 254, keine Umrechnung in Prozent oder Durchfluss |
+| Ventilbewegungen, Motorschritte | Zwei Zähler der Box, Rücksetzungen möglich |
+| Letzte Gerätenachricht | Letzte gültige Nachricht, kann andere Daten als die Ventilstellung betreffen |
+| TIST | Vom Heizungsregler gemeldetes Feld `tist` |
+| Temperaturmeldung | Separater Wert der Temperaturfunktion |
+| Temperatur-Offset | Übermittelter Korrekturwert, keine Aussage zum aktiven Regelsensor |
+| Solltemperatur (Diagnose) | Wert im Export. Sonderzustände wie Boost bleiben ohne Gradangabe |
+
+Alle Werte sind Momentaufnahmen. Kurze Ventilbewegungen zwischen zwei Abrufen können fehlen. Der Editor lädt die Zeitpläne separat auf Anfrage.
 
 ## Erster Test ohne Schreiben
 
-Unter **Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** ein Thermostat auswählen. Alle sieben Tage und beide Temperaturen mit der Box vergleichen. Den Dialog schließen. Das Einrichten und Öffnen sendet keine Heizbefehle. Es entstehen keine Entitäten oder Automationen.
+Unter **Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** ein Thermostat auswählen. Alle sieben Tage und beide Temperaturen mit der Box vergleichen. Den Dialog schließen. Das Einrichten und Öffnen sendet keine Heizbefehle. Es entstehen keine Heizungsautomationen.
 
 ## Wochenplan ändern
 
@@ -29,7 +49,7 @@ Unter **Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** ein T
 - Vorschau prüfen. Erst ein gesetzter Haken und das Absenden der Bestätigung erlauben einen einzelnen Schreibversuch. Für Zeitänderungen wird die gesamte Wochenliste gesendet. Geänderte Temperaturen werden separat als Felder desselben Aufrufs übermittelt.
 - Direkt vorher wird der Plan erneut gelesen, danach mit dem gewünschten Ergebnis verglichen. Keine parallelen Änderungen vornehmen. Zwischen Lesen und Schreiben bleibt ein kurzes Zeitfenster. Bei unklarem Ausgang direkt in der Box prüfen. Kein automatischer Wiederholungsversuch oder Rollback. Die Prüfung bestätigt die gespeicherte Konfiguration, keine Ventilbewegung.
 
-Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppen, Vorlagen, Boost und Ventildiagnose bleiben außerhalb dieser Version. Ein vorhandener Ventildienst kann unabhängig weiterlaufen.
+Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppenpläne, Vorlagen und Boost-Steuerung sind im Editor nicht enthalten.
 
 ## Entwicklung
 
