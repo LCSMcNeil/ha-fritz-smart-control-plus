@@ -23,7 +23,7 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
  case "templates":return {t:"Freier Tag",p:"Festtemperatur"};
- case "template":return {...(m.uid==="t"?{name:"Freier Tag",times:plan,limited:true,actions:["unknown"]}:{name:"Festtemperatur",setting:"18 °C"}),rooms:["Beispiel A","<b>Text</b>"]};
+ case "template":return {...(m.uid==="t"?{name:"Freier Tag",times:plan,limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C"}),rooms:["Beispiel A","<b>Text</b>"]};
  default:throw Error()
  }
 }};
@@ -80,8 +80,11 @@ def test(browser, width, height):
     check()
     click("templates")
     check()
-    assert page.locator(".tag b").count() == 0
-    assert "Teilansicht" in page.locator(".error").inner_text()
+    assert page.get_by_text("<b>Text</b>", exact=True).count() == 1
+    assert "Nur ansehen" in page.locator('[role="status"]').inner_text()
+    assert "01.05. bis 31.08." in page.locator("main").inner_text()
+    assert "Komfort 21 °C" in page.locator("main").inner_text()
+    assert "applyType" not in page.locator("main").inner_text()
     assert page.locator(".day").count() == 7
     page.locator('[data-key="item"]').select_option("p")
     assert "18 °C" in page.locator("main").inner_text()

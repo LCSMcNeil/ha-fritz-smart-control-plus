@@ -55,7 +55,7 @@ const errors = {
   access: "Die FRITZ!Box hat den Zugriff verweigert.",
   unsupported: "Dieser Wochenplan kann nicht verlustfrei bearbeitet werden.",
   unsafe_template:
-    "Diese Vorlage ist gesperrt. Bitte direkt in der FRITZ!Box prüfen.",
+    "Vorlage nicht eindeutig lesbar. Bitte direkt in der FRITZ!Box prüfen.",
 };
 const css = /*css*/ `
 :host{display:block;height:100vh;height:100dvh;min-height:0;--paper:#fff;--bg:#f1f5f6;--ink:#172e37;--muted:#526a74;--line:#dce6e8;--accent:#006c72;--selected:#e1f3f1;--warm:#f6a538;--track:#dbe8eb;--warn:#923714;color:var(--ink);background:var(--bg);font:15px/1.45 var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
@@ -122,7 +122,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.4.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.4.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -417,14 +417,47 @@ class HeatWeek extends HTMLElement {
   }
   preview() {
     const t = this.template;
-    return `<div class="grid"><section class="card"><h2>${esc(t.name)}</h2>
-  ${t.limited ? '<p class="msg error">Teilansicht · Unbekannte oder kombinierte Aktionen. Anwendung gesperrt.</p>' : ""}
-  ${t.setting ? `<p class="hint">Sollwert · <b>${esc(t.setting)}</b></p>` : ""}
-  ${t.times ? `<p class="hint"><i class="dot"></i>Komfortzeiten der Vorlage</p>${week(t.times)}` : ""}
-  ${!t.setting && !t.times ? "<p>Keine eindeutig lesbaren Zeiten oder Temperaturen.</p>" : ""}
-  </section><section class="card"><h2>Betroffene Regler</h2><p class="hint">${t.rooms.map((x) => `<span class="tag">${esc(x)}</span>`).join("") || "Keine Regler gemeldet"}</p><hr>
-  <p>Nur Vorschau. Hier wird keine Vorlage ausgelöst.</p>
-  ${t.limited ? `<small class="hint">applyType · ${esc(t.actions.join(", ") || "nicht eindeutig")}</small>` : '<small class="hint">Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>'}</section></div>`;
+    const actions = t.actions || [];
+    const hasSummer = actions.includes("thermostatOnOff");
+    const reasons = {
+      actions:
+        hasSummer && t.times
+          ? "Diese Vorlage kombiniert Wochenplan und Sommerbetrieb."
+          : "Die Box meldet weitere Aktionen.",
+      extra: "Die Box meldet zusätzliche Einstellungen zum Wochenplan.",
+      delay: "Die Vorlage enthält weitere Ausführungsbedingungen.",
+      devices:
+        "Die Zuordnung der Regler konnte nicht vollständig geprüft werden.",
+      connection: "Die Regler konnten nicht vollständig abgefragt werden.",
+    };
+    const devices = t.rooms
+      .map((room, i) => {
+        const presets = t.presets?.[i];
+        const values = [
+          ["comfort", "Komfort"],
+          ["reduced", "Eco"],
+        ]
+          .filter(([key]) => Number.isFinite(presets?.[key]))
+          .map(([key, title]) => title + " " + val(key, presets[key]))
+          .join(" · ");
+        return `<div class="diff"><b>${esc(room)}</b>${values ? `<small>${esc(values)}</small>` : ""}</div>`;
+      })
+      .join("");
+    const temperatures = t.presets?.some((p) => Object.keys(p).length);
+    return `<div class="grid"><section class="card">
+    <div class="row"><h2>${esc(t.name)}</h2><span class="tag">Vorschau</span></div>
+    ${t.setting ? `<div class="diff"><small>Sollwert der Vorlage</small><h2>${esc(t.setting)}</h2></div>` : ""}
+    ${t.times ? `<p class="hint"><i class="dot"></i>Komfortzeiten · übrige Zeit Eco</p>${week(t.times)}` : ""}
+    ${!t.setting && !t.times ? '<p class="hint">Keine eindeutigen Zeit- oder Temperaturangaben verfügbar.</p>' : ""}
+    ${hasSummer ? `<div class="diff"><b>Sommerbetrieb</b><span>${esc(t.summer || "Zeitraum oder Schaltzustand unklar")}</span></div>` : ""}
+    ${t.delay > 0 ? `<p>Verzögerung · ${esc(t.delay)} Sekunden</p>` : ""}
+    </section><section class="card"><h2>Betroffene Regler</h2>
+    ${devices || "Keine Regler gemeldet"}
+    ${temperatures ? "<small>Aktuelle Komfort- und Eco-Sollwerte aus den Geräteeinstellungen.</small>" : ""}
+    ${t.times && !t.setting ? '<p class="hint">Kein fester Sollwert aus der Vorlage ablesbar.</p>' : ""}
+    <hr>
+    ${t.limited ? `<div class="msg" role="status"><b>Nur ansehen</b><p>${esc(reasons[t.reason] || "Einige Einstellungen sind nicht eindeutig lesbar.")} Für die vollständige Prüfung und Anwendung öffne die FRITZ!Box.</p></div>` : '<small class="hint">Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>'}
+    </section></div>`;
   }
   render(focus) {
     const plan = this.tab === "plan";

@@ -164,7 +164,40 @@ class Panel(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 (await self.op("template", uid="t"))["times"]["mon"], "05:30-08:00"
             )
+            raw["template"]["interfaces"] = {
+                "thermostatInterface": {
+                    "mode": "summerPeriod",
+                    "summerPeriod": {"enabled": False},
+                }
+            }
+            raw["applyType"] = ["thermostatOnOff", "thermostatTimetable"]
+            result = await self.op("template", uid="t")
+            self.assertTrue(result["limited"])
+            self.assertEqual(result["reason"], "actions")
+            self.assertIn("Aus", result["summer"])
             raw["template"].pop("interfaces")
             raw["applyType"] = [templates.TIME]
             self.assertFalse((await self.op("template", uid="t"))["limited"])
         self.assertFalse(self.writes)
+
+    def test_summer_calendar(self):
+        h = {
+            "mode": "summerPeriod",
+            "summerPeriod": {
+                "enabled": True,
+                "startTime": 525600,
+                "endTime": 59 * 1440,
+            },
+        }
+        self.assertEqual(panel.summer_period(h), "31.12. bis 29.02.")
+        h["summerPeriod"]["startTime"] = 1
+        self.assertIsNone(panel.summer_period(h))
+        h["summerPeriod"] = {"enabled": False}
+        self.assertIn("Aus", panel.summer_period(h))
+        self.assertIsNone(panel.summer_period({"mode": "unknown"}))
+
+    def test_no_assumed_target(self):
+        self.assertEqual(panel.current_presets({"name": "Example 19 degrees"}), {})
+        self.assertEqual(
+            panel.current_presets(unit(plan())), {"comfort": 20, "reduced": 18}
+        )

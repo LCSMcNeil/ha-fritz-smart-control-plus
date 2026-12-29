@@ -1,6 +1,7 @@
 """Admin-only local panel. No timers, services, or background writes."""
 
 import secrets
+from datetime import date, timedelta
 from pathlib import Path
 from time import monotonic
 
@@ -13,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, templates
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.4.0/panel.js"
+URL = "/fritz-smart-control-plus/0.4.1/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -35,6 +36,38 @@ async def register(hass):
     )
 
 
+def summer_period(h):
+    """FRITZ!OS numbers days from Jan 1 of a leap year, including Feb 29."""
+    if h.get("mode") not in ("summerPeriod", "summerAndHolidayPeriods"):
+        return None
+    data = h.get("summerPeriod")
+    if not isinstance(data, dict):
+        return None
+    if data.get("enabled") is False:
+        return "Aus · bisheriger Zeitraum entfällt"
+    bounds = [data.get(k) for k in ("startTime", "endTime")]
+    if data.get("enabled") is not True or not all(
+        type(v) is int and 0 <= v <= 525600 and v % 1440 == 0 for v in bounds
+    ):
+        return None
+    return " bis ".join(
+        (date(2000, 1, 1) + timedelta(days=v // 1440)).strftime("%d.%m.")
+        for v in bounds
+    )
+
+
+def current_presets(unit):
+    """Return only explicit temperature presets, never values from the name."""
+    h = (unit.get("interfaces") or {}).get("thermostatInterface") or {}
+    result = {}
+    for key in ("comfort", "reduced"):
+        spec = h.get(key + "Temperature") or {}
+        value = spec.get("celsius")
+        if spec.get("mode") == "temperature" and templates.valid_temp(value):
+            result[key] = value
+    return result
+
+
 def preview(cfg, uid):
     """Only return display data. Unknown template actions remain locked."""
     with api.session(cfg) as call:
@@ -47,11 +80,17 @@ def preview(cfg, uid):
             or raw.get("scenario")
         ):
             raise api.Problem("unsafe_template")
-        names = {r["UID"]: r["name"] for r in call("overview/units")}
+        units = {r["UID"]: r for r in call("overview/units")}
+        names = {k: r["name"] for k, r in units.items()}
         rooms = [names.get(k, "Unbekannter Regler") for k in t["memberUnitUids"]]
         result = {
             "name": raw["name"],
             "rooms": rooms,
+            "presets": [current_presets(units.get(k, {})) for k in t["memberUnitUids"]],
+            "delay": raw.get("delayTime", 0)
+            if type(raw.get("delayTime", 0)) is int
+            else None,
+            "reason": "unknown",
             "times": None,
             "setting": None,
             "limited": True,
@@ -62,6 +101,9 @@ def preview(cfg, uid):
             result["actions"] = [s[:48] for s in actions if isinstance(s, str)][:10]
         # Never pass the raw response, IDs, login data or executable actions through.
         h = (t.get("interfaces") or {}).get("thermostatInterface") or {}
+        result["summer"] = (
+            summer_period(h) if "thermostatOnOff" in result["actions"] else None
+        )
         spec = h.get("setPointTemperature") or {}
         if h.get("mode") == "setPointTemperature":
             if spec.get("mode") == "temperature" and templates.valid_temp(
@@ -87,6 +129,16 @@ def preview(cfg, uid):
                 )
 
             known = templates.read(snapshot, uid)
+        except templates.TemplateError as exc:
+            result["reason"] = {
+                "applyType": "actions",
+                "timer / interfaces": "extra",
+                "UID / scenario / delayTime": "delay",
+            }.get(exc.field, "unknown")
+            return result
+        except api.Problem as exc:
+            result["reason"] = "devices" if str(exc) == "changed" else "connection"
+            return result
         except api.ERRORS:
             return result
         result["limited"] = False
