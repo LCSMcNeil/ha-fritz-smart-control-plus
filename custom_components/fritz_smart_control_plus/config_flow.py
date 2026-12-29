@@ -11,6 +11,24 @@ from . import DOMAIN, api
 from .plan import DAYS, Plan
 
 
+def fingerprint(pin):
+    return ":".join(pin[i : i + 2].upper() for i in range(0, len(pin), 2))
+
+
+def trust_form(flow, cfg, previous=None):
+    labels = {
+        "address": f"{cfg['host']}:{cfg['port']}",
+        "fingerprint": fingerprint(cfg["pin"]),
+    }
+    if previous:
+        labels["previous"] = fingerprint(previous)
+    return flow.async_show_form(
+        step_id="certificate",
+        description_placeholders=labels,
+        data_schema=vol.Schema({vol.Required("trust", default=False): bool}),
+    )
+
+
 class Setup(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -22,28 +40,23 @@ class Setup(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         errors = {}
         if user_input is not None:
-            cfg = dict(user_input)
-            cfg["pin"] = re.sub("[: ]", "", cfg["pin"]).lower()
-            cfg["host"] = cfg["host"].strip().lower()
-            if not re.fullmatch(r"[a-z0-9._-]+", cfg["host"]) or not re.fullmatch(
-                "[0-9a-f]{64}", cfg["pin"]
-            ):
+            host = user_input["host"].strip().lower()
+            port = user_input["port"]
+            if not re.fullmatch(r"[a-z0-9._-]+", host):
                 errors["base"] = "format"
             else:
-                await self.async_set_unique_id(f"{cfg['host']}:{cfg['port']}")
+                await self.async_set_unique_id(f"{host}:{port}")
                 self._abort_if_unique_id_configured()
                 try:
-                    choices = await self.hass.async_add_executor_job(api.devices, cfg)
-                    if not choices:
-                        errors["base"] = "empty"
-                    else:
-                        return self.async_create_entry(title=cfg["host"], data=cfg)
-                except api.Problem as exc:
-                    errors["base"] = (
-                        "pin" if str(exc) == "certificate_changed" else "login"
+                    pin = await self.hass.async_add_executor_job(
+                        api.connect, host, port
                     )
                 except api.ERRORS:
                     errors["base"] = "connection"
+                else:
+                    self.pending = {"host": host, "port": port, "pin": pin}
+                    self.trusted = False
+                    return await self.async_step_certificate()
         return self.async_show_form(
             step_id="user",
             errors=errors,
@@ -53,7 +66,47 @@ class Setup(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required("port", default=443): vol.All(
                         vol.Coerce(int), vol.Range(min=1, max=65535)
                     ),
-                    vol.Required("pin"): str,
+                }
+            ),
+        )
+
+    async def async_step_certificate(self, user_input=None):
+        if user_input is None:
+            return trust_form(self, self.pending)
+        if user_input.get("trust") is not True:
+            return self.async_abort(reason="cancelled")
+        self.trusted = True
+        return await self.async_step_credentials()
+
+    async def async_step_credentials(self, user_input=None):
+        if not getattr(self, "trusted", False):
+            return self.async_abort(reason="cancelled")
+        errors = {}
+        if user_input is not None:
+            cfg = {
+                **self.pending,
+                "user": user_input["user"],
+                "password": user_input["password"],
+            }
+            try:
+                choices = await self.hass.async_add_executor_job(api.devices, cfg)
+            except api.Problem as exc:
+                if str(exc) == "certificate_changed":
+                    self.trusted = False
+                    return self.async_abort(reason="pin_changed")
+                errors["base"] = "login"
+            except api.ERRORS:
+                errors["base"] = "connection"
+            else:
+                if choices:
+                    return self.async_create_entry(title=cfg["host"], data=cfg)
+                errors["base"] = "empty"
+        return self.async_show_form(
+            step_id="credentials",
+            errors=errors,
+            description_placeholders={"host": self.pending["host"]},
+            data_schema=vol.Schema(
+                {
                     vol.Required("user"): str,
                     vol.Required("password"): selector.TextSelector(
                         {"type": selector.TextSelectorType.PASSWORD}
@@ -64,12 +117,51 @@ class Setup(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class Editor(config_entries.OptionsFlow):
+    async def async_step_certificate(self, user_input=None):
+        if user_input is None:
+            return trust_form(self, self.pending, self.previous)
+        if user_input.get("trust") is not True:
+            return self.async_abort(reason="cancelled")
+        entry = self.config_entry
+        if entry.state != config_entries.ConfigEntryState.LOADED:
+            return self.async_abort(reason="connection")
+        async with entry.runtime_data:
+            if entry.data != self.snapshot:
+                return self.async_abort(reason="changed")
+            cfg = {**entry.data, "pin": self.pending["pin"]}
+            try:
+                choices = await self.hass.async_add_executor_job(api.devices, cfg)
+            except api.ERRORS:
+                return self.async_abort(reason="connection")
+            if not choices:
+                return self.async_abort(reason="empty")
+            if entry.data != self.snapshot:
+                return self.async_abort(reason="changed")
+            self.hass.config_entries.async_update_entry(entry, data=cfg)
+        return self.async_create_entry(title="", data=dict(entry.options))
+
     async def async_step_init(self, user_input=None):
         if user_input is None:
             try:
                 self.choices = await self.hass.async_add_executor_job(
                     api.devices, self.config_entry.data
                 )
+            except api.Problem as exc:
+                if str(exc) != "certificate_changed":
+                    return self.async_abort(reason="connection")
+                self.snapshot = dict(self.config_entry.data)
+                host, port = self.snapshot["host"], self.snapshot["port"]
+                self.previous = self.snapshot["pin"]
+                try:
+                    pin = await self.hass.async_add_executor_job(
+                        api.connect, host, port
+                    )
+                except api.ERRORS:
+                    return self.async_abort(reason="connection")
+                if pin == self.previous:
+                    return self.async_abort(reason="connection")
+                self.pending = {"host": host, "port": port, "pin": pin}
+                return await self.async_step_certificate()
             except api.ERRORS:
                 return self.async_abort(reason="connection")
             if not self.choices:

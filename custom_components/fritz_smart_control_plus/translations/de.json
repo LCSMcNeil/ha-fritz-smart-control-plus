@@ -4,13 +4,25 @@
     "step": {
       "user": {
         "title": "FRITZ!Box",
-        "description": "Den SHA-256-Fingerabdruck des vertrauenswürdigen HTTPS-Zertifikats eintragen. Für Heizpläne ist Zugriff auf die Konfiguration erforderlich.",
+        "description": "Adresse deiner FRITZ!Box im Heimnetz. Wir rufen zuerst nur das Zertifikat ab.",
         "data": {
-          "host": "Host",
-          "port": "HTTPS port",
-          "pin": "SHA-256",
-          "user": "Benutzer",
+          "host": "Adresse",
+          "port": "HTTPS-Port"
+        }
+      },
+      "credentials": {
+        "title": "Bei {host} anmelden",
+        "description": "Verwende einen lokalen FRITZ!Box-Benutzer mit Zugriff auf die Smart-Home-Konfiguration.",
+        "data": {
+          "user": "Benutzername",
           "password": "Passwort"
+        }
+      },
+      "certificate": {
+        "title": "FRITZ!Box bestätigen",
+        "description": "Die FRITZ!Box unter **{address}** meldet diesen Fingerabdruck.\n\nSHA-256\n\n`{fingerprint}`\n\nVergleiche ihn mit dem Zertifikat deiner Box über eine bereits vertraute Verbindung. Bei Unsicherheit abbrechen.",
+        "data": {
+          "trust": "Ich vertraue diesem Zertifikat"
         }
       }
     },
@@ -18,11 +30,12 @@
       "connection": "FRITZ!Box nicht erreichbar. HTTPS, Zertifikat und Anmeldung prüfen.",
       "empty": "Keine verbundenen Einzelthermostate gefunden.",
       "login": "Anmeldung oder Zugriff abgelehnt.",
-      "pin": "Zertifikat stimmt nicht überein.",
-      "format": "Host ohne https:// und 64 Hex-Ziffern für SHA-256 angeben."
+      "format": "Nur Hostname oder IP-Adresse ohne https:// eingeben."
     },
     "abort": {
-      "already_configured": "Bereits eingerichtet."
+      "already_configured": "Bereits eingerichtet.",
+      "pin_changed": "Das Zertifikat hat sich während der Einrichtung geändert. Bitte neu starten und prüfen.",
+      "cancelled": "Ohne Speichern beendet."
     }
   },
   "options": {
@@ -53,6 +66,13 @@
         "description": "MON bis SUN entsprechen Montag bis Sonntag. COMFORT und REDUCED (Eco) gelten für die gesamte Woche. Die Änderung kann sofort wirken. Ohne Haken wird abgebrochen.\n\n{changes}",
         "data": {
           "save": "Einmalig in der FRITZ!Box speichern und prüfen"
+        }
+      },
+      "certificate": {
+        "title": "Geändertes Zertifikat prüfen",
+        "description": "Die FRITZ!Box unter **{address}** zeigt ein neues Zertifikat. Falls du keinen Wechsel erwartest, brich ab.\n\nBisher\n\n`{previous}`\n\nNeu\n\nSHA-256\n\n`{fingerprint}`\n\nVergleiche ihn mit dem Zertifikat deiner Box über eine bereits vertraute Verbindung. Bei Unsicherheit abbrechen. Nach der Bestätigung bitte Konfigurieren erneut öffnen.",
+        "data": {
+          "trust": "Ich vertraue diesem Zertifikat"
         }
       }
     },

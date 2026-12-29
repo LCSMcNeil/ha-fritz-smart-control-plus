@@ -4,13 +4,25 @@
     "step": {
       "user": {
         "title": "FRITZ!Box",
-        "description": "Enter the trusted HTTPS certificate SHA-256 fingerprint. Schedules require configuration access.",
+        "description": "Enter your router address on your home network. Only its certificate will be requested first.",
         "data": {
-          "host": "Host",
-          "port": "HTTPS port",
-          "pin": "SHA-256",
+          "host": "Address",
+          "port": "HTTPS port"
+        }
+      },
+      "credentials": {
+        "title": "Sign in to {host}",
+        "description": "Use a local FRITZ!Box account with access to Smart Home configuration.",
+        "data": {
           "user": "Username",
           "password": "Password"
+        }
+      },
+      "certificate": {
+        "title": "Confirm FRITZ!Box",
+        "description": "**{address}** presents this fingerprint.\n\nSHA-256\n\n`{fingerprint}`\n\nCompare it with the certificate of your router over a previously trusted connection. Cancel if unsure.",
+        "data": {
+          "trust": "I trust this certificate"
         }
       }
     },
@@ -18,11 +30,12 @@
       "connection": "Check connectivity, HTTPS, certificate and login.",
       "empty": "No connected standalone thermostats found.",
       "login": "Login or access denied.",
-      "pin": "Certificate mismatch.",
-      "format": "Enter host without https:// and 64 hex digits for SHA-256."
+      "format": "Enter the hostname or IPv4 address without https://."
     },
     "abort": {
-      "already_configured": "Already configured."
+      "already_configured": "Already configured.",
+      "pin_changed": "Certificate changed during setup. Restart setup and check again.",
+      "cancelled": "Cancelled without saving."
     }
   },
   "options": {
@@ -53,6 +66,13 @@
         "description": "COMFORT and REDUCED (Eco) apply all week. Changes may take effect immediately. Leave unchecked to cancel.\n\n{changes}",
         "data": {
           "save": "Save once on FRITZ!Box and verify"
+        }
+      },
+      "certificate": {
+        "title": "Review certificate change",
+        "description": "**{address}** presents a new certificate. Cancel if unexpected.\n\nPrevious\n\n`{previous}`\n\nNew\n\nSHA-256\n\n`{fingerprint}`\n\nCompare it with the certificate of your router over a previously trusted connection. Cancel if unsure. After confirming, open Configure again.",
+        "data": {
+          "trust": "I trust this certificate"
         }
       }
     },
