@@ -86,7 +86,7 @@
       "cancelled": "Cancelled without saving.",
       "access": "Configuration access denied.",
       "changed": "Device or schedule changed. Reopen editor.",
-      "unsupported": "Unsupported schedule. No change.",
+      "unsupported": "Could not safely read the schedule. Check failed at {field}. No change.",
       "verification": "Save result uncertain. Check the FRITZ!Box before retrying."
     }
   }

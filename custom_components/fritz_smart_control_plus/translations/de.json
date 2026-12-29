@@ -86,7 +86,7 @@
       "cancelled": "Ohne Speichern beendet.",
       "access": "Zugriff auf die Konfiguration verweigert.",
       "changed": "Gerät oder Plan geändert. Bitte neu öffnen.",
-      "unsupported": "Dieser Plan wird nicht unterstützt. Keine Änderung.",
+      "unsupported": "Heizplan konnte nicht sicher gelesen werden. Prüfstelle {field}. Keine Änderung.",
       "verification": "Speicherergebnis unklar. Direkt in der FRITZ!Box prüfen, bevor du es erneut versuchst."
     }
   }

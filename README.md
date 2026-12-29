@@ -1,6 +1,6 @@
 # FRITZ!Smart Control Plus
 
-**0.1.1 · Testversion für Home Assistant ab 2025.10**
+**0.1.2 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Mit simulierten Antworten getestet. Die Prüfung an einer realen Box steht aus.
 
@@ -11,6 +11,8 @@ Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan ble
 3. **FRITZ!Smart Control Plus** herunterladen und Home Assistant neu starten.
 4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Adresse und HTTPS-Port bestätigen. Den automatisch angezeigten SHA-256-Fingerabdruck mit dem Zertifikat der Box über eine bereits vertrauenswürdige Verbindung vergleichen. Nur bei Übereinstimmung bestätigen und anschließend die Zugangsdaten in Home Assistant eingeben. Bei einem Zertifikatswechsel unter **Konfigurieren** beide Fingerabdrücke prüfen. Erst nach Bestätigung und erfolgreichem Abruf der Geräte wird der neue Wert gespeichert. Danach **Konfigurieren** erneut öffnen.
 5. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
+
+**Neu in 0.1.2** – Der Editor sortiert Schaltpunkte und erkennt leere Zusatzfelder. Bei inkompatiblen Plänen nennt er die fehlgeschlagene Prüfung.
 
 ## Erster Test ohne Schreiben
 

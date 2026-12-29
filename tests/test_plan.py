@@ -153,3 +153,39 @@ class Forms(unittest.IsolatedAsyncioTestCase):
                 result = await flow.async_step_confirm({"save": save})
                 self.assertEqual(transaction.call_count, 1 + int(save))
                 self.assertEqual(result["type"], "create_entry" if save else "abort")
+
+
+class Compatibility(unittest.TestCase):
+    def test_normalize(self):
+        data = unit(plan())
+        data["timer"]["daily"] = []
+        data["timer"]["weekly"].reverse()
+        data["timer"]["weekly"][0].update(time=480.0, onOff=None)
+        self.assertEqual(Plan.read(data), plan())
+
+    def test_no_loss(self):
+        for field in ("calendar", "other"):
+            data = unit(plan())
+            data["timer"][field] = {"enabled": True}
+            with self.assertRaisesRegex(ValueError, "timer.extra"):
+                Plan.read(data)
+        for key, v in (
+            ("time", 330.5),
+            ("temperaturePreset", "unknown"),
+            ("onOff", False),
+        ):
+            data = unit(plan())
+            data["timer"]["weekly"][0][key] = v
+            with self.assertRaisesRegex(ValueError, "weekly"):
+                Plan.read(data)
+
+    def test_detail_and_no_write(self):
+        data = unit(plan())
+        del data["interfaces"]["thermostatInterface"]["reducedTemperature"]
+        with patch.object(api, "session") as session:
+            call = session.return_value.__enter__.return_value
+            call.return_value = data
+            with self.assertRaises(api.PlanError) as caught:
+                api.transact({}, "test 1", "Test", plan(), plan(comfort=22))
+            self.assertEqual(caught.exception.field, "missing reducedTemperature")
+            self.assertEqual(call.call_count, 1)

@@ -10,11 +10,17 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager, suppress
 
-from .plan import Plan
+from .plan import Plan, Unsupported
 
 
 class Problem(Exception):
     pass
+
+
+class PlanError(Problem):
+    def __init__(self, field):
+        self.field = field
+        super().__init__("unsupported")
 
 
 ERRORS = (
@@ -131,8 +137,12 @@ def transact(cfg, uid, name, old=None, new=None):
                 raise Problem("changed")
             try:
                 return Plan.read(u)
-            except (TypeError, KeyError, ValueError, IndexError):
-                raise Problem("unsupported") from None
+            except Unsupported as exc:
+                raise PlanError(str(exc)) from None
+            except KeyError as exc:
+                raise PlanError("missing " + str(exc.args[0])) from None
+            except (TypeError, ValueError, IndexError):
+                raise PlanError("weekly / interfaces") from None
 
         current = read()
         if new is None:

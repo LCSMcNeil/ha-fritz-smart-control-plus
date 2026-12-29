@@ -182,6 +182,10 @@ class Editor(config_entries.OptionsFlow):
             self.old = await self.hass.async_add_executor_job(
                 api.transact, self.config_entry.data, self.uid, self.name
             )
+        except api.PlanError as exc:
+            return self.async_abort(
+                reason="unsupported", description_placeholders={"field": exc.field}
+            )
         except api.Problem as exc:
             return self.async_abort(
                 reason=str(exc)
@@ -242,6 +246,10 @@ class Editor(config_entries.OptionsFlow):
             try:
                 await self.hass.async_add_executor_job(
                     api.transact, entry.data, self.uid, self.name, self.old, self.new
+                )
+            except api.PlanError as exc:
+                return self.async_abort(
+                    reason="unsupported", description_placeholders={"field": exc.field}
                 )
             except api.Problem as exc:
                 return self.async_abort(

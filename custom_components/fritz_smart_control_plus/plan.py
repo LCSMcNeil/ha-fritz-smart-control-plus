@@ -7,6 +7,30 @@ DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 PRESETS = ("reduced", "comfort")
 
 
+class Unsupported(ValueError):
+    """Only field paths and static reasons, never device data."""
+
+
+def shape(value):
+    """Report only structural metadata, without raw values."""
+    if isinstance(value, dict):
+        return (
+            "object("
+            + ", ".join(
+                sorted(k for k in value if re.fullmatch("[a-zA-Z]{1,36}", k))[:10]
+            )
+            + ")"
+        )
+    if isinstance(value, list):
+        return f"list({len(value)})"
+    return type(value).__name__
+
+
+def require(valid, reason):
+    if not valid:
+        raise Unsupported(reason)
+
+
 def check(valid):
     if not valid:
         raise ValueError("unsupported plan")
@@ -80,23 +104,66 @@ class Plan:
     @classmethod
     def read(cls, unit):
         timer = unit["timer"]
-        check(timer["timerMode"] == "weekly" and set(timer) == {"timerMode", "weekly"})
-        events = timer["weekly"]
-        check(isinstance(events, list) and 1 <= len(events) <= 56)
+        require(isinstance(timer, dict), "timer")
+        require(
+            timer.get("timerMode") == "weekly",
+            "timer.disabled"
+            if timer.get("timerMode") == "disabled"
+            else "timer.timerMode " + shape(timer),
+        )
+        # Ignore only empty, inactive lists. Never discard an active schedule.
+        for key, value in timer.items():
+            if key not in {"timerMode", "weekly"}:
+                require(
+                    value is None or value == [] or value == {},
+                    "timer.extra " + shape(timer),
+                )
+        raw = timer.get("weekly")
+        require(isinstance(raw, list) and 1 <= len(raw) <= 56, "timer.weekly")
+        events = []
+        for e in raw:
+            require(isinstance(e, dict), "weekly.item")
+            require(
+                all(
+                    k in ("time", "temperaturePreset") or v is None
+                    for k, v in e.items()
+                ),
+                "weekly.extra " + shape(e),
+            )
+            t = e.get("time")
+            require(
+                type(t) in (float, int) and 0 <= t < 10080 and t % 15 == 0,
+                "weekly.time",
+            )
+            preset = e.get("temperaturePreset")
+            require(preset in PRESETS, "weekly.temperaturePreset " + shape(preset))
+            events.append({"time": int(t), "temperaturePreset": preset})
+        events.sort(key=lambda e: e["time"])
         week = [events[-1]["temperaturePreset"] == "comfort"] * 672
         for e in events:
-            t = e["time"]
-            check(type(t) is int and 0 <= t < 10080 and t % 15 == 0)
-            week[t // 15 :] = [e["temperaturePreset"] == "comfort"] * (672 - t // 15)
+            idx = e["time"] // 15
+            week[idx:] = [e["temperaturePreset"] == "comfort"] * (672 - idx)
         interface = unit["interfaces"]["thermostatInterface"]
 
         def temp(key):
-            obj = interface[key + "Temperature"]
-            check(obj["mode"] == "temperature")
-            return obj["celsius"]
+            field = key + "Temperature"
+            obj = interface[field]
+            require(isinstance(obj, dict), field + " " + shape(obj))
+            require(obj.get("mode") == "temperature", field + ".mode " + shape(obj))
+            value = obj.get("celsius")
+            require(
+                type(value) in (int, float)
+                and 8 <= value <= 28
+                and value * 2 == int(value * 2),
+                field + ".celsius",
+            )
+            return value
 
-        plan = cls(tuple(week), temp("reduced"), temp("comfort"))
-        check(plan.events() == events)
+        reduced, comfort = temp("reduced"), temp("comfort")
+        require(reduced <= comfort, "reduced > comfort")
+        require(any(week), "weekly.no_comfort")
+        plan = cls(tuple(week), reduced, comfort)
+        require(plan.events() == events, "weekly.transitions")
         return plan
 
     def patch(self, new):
