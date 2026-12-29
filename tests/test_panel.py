@@ -1,0 +1,170 @@
+"""Synthetic box, isolated panel state, no live connections."""
+
+import asyncio
+import unittest
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import Unauthorized
+from test_plan import plan, unit
+
+from custom_components.fritz_smart_control_plus import api, panel, templates
+
+
+class Panel(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.entry = SimpleNamespace(
+            entry_id="entry",
+            title="Test",
+            runtime_data=asyncio.Lock(),
+            state=ConfigEntryState.LOADED,
+            modified_at=1,
+            data={},
+        )
+        self.hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_entries=lambda _: [self.entry]),
+            data={panel.PENDING: {}},
+            async_add_executor_job=asyncio.to_thread,
+        )
+        self.old = plan(adaptive=False)
+        self.current = self.old
+        self.writes = []
+
+        def call(path, body=None):
+            self.assertEqual(path, "configuration/units/test%201")
+            if body is not None:
+                self.writes.append(body)
+                self.current = plan(adaptive=True)
+            data = unit(self.current)
+            data["interfaces"]["thermostatInterface"]["adaptiveHeatingModeEnabled"] = (
+                self.current.adaptive
+            )
+            return data
+
+        self.enterContext(patch.object(api, "session", return_value=nullcontext(call)))
+
+    async def op(self, op, user="a", **data):
+        return await panel.handle(
+            self.hass,
+            user,
+            {"entry": "entry", "uid": "test 1", "name": "Test", "op": op, **data},
+        )
+
+    async def review(self):
+        return await self.op(
+            "review", base=self.old.fields(), draft=plan(adaptive=True).fields()
+        )
+
+    async def test_admin(self):
+        con = SimpleNamespace(user=SimpleNamespace(is_admin=False))
+        with self.assertRaises(Unauthorized):
+            panel.command(self.hass, con, {"op": "commit"})
+        self.assertFalse(self.writes)
+
+    async def test_registration(self):
+        self.hass.http = AsyncMock()
+        with (
+            patch.object(panel.ws, "async_register_command") as register,
+            patch.object(panel.panel_custom, "async_register_panel") as show,
+        ):
+            await panel.register(self.hass)
+            register.assert_called_once()
+            self.assertTrue(show.call_args.kwargs["require_admin"])
+            self.assertEqual(show.call_args.kwargs["module_url"], panel.URL)
+            cfg = self.hass.http.async_register_static_paths.call_args.args[0][0]
+            self.assertTrue(panel.Path(cfg.path).is_file())
+
+    async def test_read_review_commit(self):
+        self.assertEqual(await self.op("read"), self.old.fields())
+        r = await self.review()
+        self.assertTrue(r["after"]["adaptive"])
+        self.assertFalse(self.writes)
+        with self.assertRaises(api.Problem):
+            await self.op("commit", user="b", ticket=r["ticket"], confirm=True)
+        result = await self.op("commit", ticket=r["ticket"], confirm=True)
+        self.assertTrue(result["adaptive"])
+        with self.assertRaises(api.Problem):
+            await self.op("commit", ticket=r["ticket"], confirm=True)
+        self.assertEqual(
+            self.writes,
+            [
+                {
+                    "interfaces": {
+                        "thermostatInterface": {"adaptiveHeatingModeEnabled": True}
+                    }
+                }
+            ],
+        )
+
+    async def test_guards(self):
+        for confirm, ticket in [(False, True), (True, False)]:
+            r = await self.review()
+            with self.assertRaises(api.Problem):
+                await self.op(
+                    "commit", ticket=r["ticket"] if ticket else "bad", confirm=confirm
+                )
+        r = await self.review()
+        with (
+            patch.object(panel, "monotonic", return_value=10**14),
+            self.assertRaises(api.Problem),
+        ):
+            await self.op("commit", ticket=r["ticket"], confirm=True)
+        r = await self.review()
+        self.entry.modified_at = 2
+        with self.assertRaises(api.Problem):
+            await self.op("commit", ticket=r["ticket"], confirm=True)
+        r = await self.review()
+        self.current = plan(comfort=24, adaptive=False)
+        with self.assertRaises(api.Problem):
+            await self.op("commit", ticket=r["ticket"], confirm=True)
+        with self.assertRaises(api.Problem):
+            await self.review()
+        self.assertFalse(self.writes)
+
+    async def test_validation(self):
+        for update in (
+            {"mon": "10:00-11:00, 10:30-12:00"},
+            {"comfort": 30},
+            {"adaptive": None},
+            {"mon": "05:05-08:00"},
+            {"mon": "-"},
+            {"reduced": 22},
+        ):
+            with self.assertRaises(api.Problem):
+                await self.op(
+                    "review",
+                    base=self.old.fields(),
+                    draft={**self.old.fields(), **update},
+                )
+        self.assertFalse(self.writes)
+
+    async def test_template(self):
+        raw = templates.fixed_body("Test", {"test 1": "Test"}, 18)
+        raw.update(UID="t", applyType=[templates.TEMP], private="private-content")
+        raw["template"]["isAutoCreated"] = False
+
+        def call(path):
+            return {
+                "configuration/templates/t": raw,
+                "overview/units": [unit(plan())],
+                "configuration/units/test%201": unit(plan()),
+            }[path]
+
+        with patch.object(api, "session", return_value=nullcontext(call)):
+            result = await self.op("template", uid="t")
+            self.assertFalse(result["limited"])
+            self.assertNotIn("private-content", str(result))
+            raw["applyType"] = ["other", templates.TEMP]
+            result = await self.op("template", uid="t")
+            self.assertTrue(result["limited"])
+            self.assertEqual(result["setting"], "18 °C")
+            raw["template"]["timer"] = unit(plan())["timer"]
+            self.assertEqual(
+                (await self.op("template", uid="t"))["times"]["mon"], "05:30-08:00"
+            )
+            raw["template"].pop("interfaces")
+            raw["applyType"] = [templates.TIME]
+            self.assertFalse((await self.op("template", uid="t"))["limited"])
+        self.assertFalse(self.writes)

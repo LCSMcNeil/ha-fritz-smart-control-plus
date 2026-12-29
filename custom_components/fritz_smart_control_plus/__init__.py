@@ -19,3 +19,11 @@ async def async_unload_entry(hass, entry):
     if entry.runtime_data.locked():
         return False
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_setup(hass, config):
+    """Register the admin UI once, independent of the number of routers."""
+    from .panel import register
+
+    await register(hass)
+    return True

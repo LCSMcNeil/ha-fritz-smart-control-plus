@@ -1,0 +1,462 @@
+/** Self-contained Home Assistant admin panel. All edits stay in memory until review. */
+const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const dayNames = [
+  "Montag",
+  "Dienstag",
+  "Mittwoch",
+  "Donnerstag",
+  "Freitag",
+  "Samstag",
+  "Sonntag",
+];
+const esc = (v) =>
+  String(v).replace(
+    /[&<>"']/g,
+    (x) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        x
+      ],
+  );
+const clock = (n) =>
+  [Math.floor(n / 4), (n % 4) * 15]
+    .map((x) => String(x).padStart(2, "0"))
+    .join(":");
+const slot = (t) => Number(t.slice(0, 2)) * 4 + Number(t.slice(3)) / 15;
+const ranges = (line) =>
+  line === "-" ? [] : line.split(", ").map((s) => s.split("-").map(slot));
+const label = (line) =>
+  line === "-"
+    ? "Ganztägig Eco"
+    : line.replaceAll("-", "–").replaceAll(", ", " · ");
+const val = (k, v) =>
+  k === "adaptive"
+    ? v
+      ? "Ein"
+      : "Aus"
+    : days.includes(k)
+      ? label(v)
+      : String(v).replace(".", ",") + " °C";
+const btn = (a, txt, cls = "", disabled = false) =>
+  `<button data-a="${a}" class="${cls}" ${disabled ? "disabled" : ""}>${txt}</button>`;
+const select = (key, values, selected, title) =>
+  `<select aria-label="${title}" data-key="${key}">${values.map(([k, v]) => `<option value="${esc(k)}" ${String(k) === String(selected) ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+const times = Array.from({ length: 97 }, (_, i) => [i, clock(i)]);
+const temps = Array.from({ length: 41 }, (_, i) => [
+  8 + i / 2,
+  val("temp", 8 + i / 2),
+]);
+const errors = {
+  changed:
+    "Der Stand hat sich geändert oder die Vorschau ist abgelaufen. Bitte neu laden.",
+  invalid:
+    "Bitte Zeiten und Temperaturen prüfen. Mindestens eine Komfortzeit pro Woche und höchstens vier Wechsel je Richtung am Tag.",
+  verification:
+    "Ergebnis unklar. Vor einem weiteren Versuch direkt in der FRITZ!Box prüfen.",
+  access: "Die FRITZ!Box hat den Zugriff verweigert.",
+  unsupported: "Dieser Wochenplan kann nicht verlustfrei bearbeitet werden.",
+  unsafe_template:
+    "Diese Vorlage ist gesperrt. Bitte direkt in der FRITZ!Box prüfen.",
+};
+const css = /*css*/ `
+:host{display:block;height:100vh;height:100dvh;min-height:0;--paper:#fff;--bg:#f1f5f6;--ink:#172e37;--muted:#526a74;--line:#dce6e8;--accent:#006c72;--selected:#e1f3f1;--warm:#f6a538;--track:#dbe8eb;--warn:#923714;color:var(--ink);background:var(--bg);font:15px/1.45 var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+:host([dark]){--paper:#1d3039;--bg:#12232b;--ink:#f2f7f8;--muted:#b0c5ce;--line:#3a525c;--accent:#78dcd4;--selected:#22494a;--track:#44606a;--warn:#ffbe8e}
+*{box-sizing:border-box}main{height:100%;overflow:auto;overscroll-behavior:contain;padding-bottom:calc(26px + env(safe-area-inset-bottom))}
+header,footer,.row,.tabs,.bar,.pill,.range,.choices{display:flex;align-items:center;gap:10px}
+header{background:#084c58;color:white;padding:10px max(12px,env(safe-area-inset-left));font-weight:600;letter-spacing:.2px}
+header h1{font-size:19px;letter-spacing:0;margin-right:auto}header small{color:#c0e0df;margin-left:auto;margin-right:10px}header button{background:transparent;color:inherit;font-size:21px;padding:0;width:44px}
+.wrap{max-width:1130px;margin:auto;padding:5px max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
+h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:-.7px}h2{font-size:19px}h3{font-size:16px}small,.dim{font-size:13px;color:var(--muted)}
+button,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 13px;min-height:44px;min-width:0;cursor:pointer;max-width:100%}
+button{color:var(--accent);font-weight:600;border-color:transparent}select{font-size:16px;font-weight:600}
+button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightness(.94)}
+:focus-visible{outline:3px solid #3099fa;outline-offset:1px}
+.primary{color:white;background:#006c72}.soft{background:var(--selected)}.outline{border-color:var(--line)}
+.row,footer{justify-content:space-between;flex-wrap:wrap}.bar{justify-content:space-between;margin:18px 0;flex-wrap:wrap}
+.tabs{gap:3px;background:var(--track);border-radius:14px;padding:4px}.tabs button{flex:1;background:transparent;color:var(--muted);white-space:nowrap}.tabs .on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #00283314}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:19px;padding:20px;min-width:0;box-shadow:0 3px 9px #0e404405}
+.prefs{display:grid;grid-template-columns:1fr 1fr 1.4fr;align-items:center;gap:18px;margin-bottom:16px}
+.pill{justify-content:space-between;font-weight:600}.pill select{padding-inline:7px}.dot{display:inline-block;width:11px;height:11px;border-radius:4px;background:var(--warm);margin-right:7px}.eco{background:var(--track);border:1px solid var(--muted)}
+.adapt{display:flex;align-items:center;gap:10px;cursor:pointer}input{width:21px;height:21px;accent-color:#007674;flex-shrink:0}.adapt small{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(325px,1fr);gap:16px;align-items:start}
+.scale,.day{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;width:100%;gap:8px;text-align:left;padding:9px 12px}
+.scale{color:var(--muted);font-size:12px;padding-top:16px;padding-bottom:6px}.scale div{display:flex;justify-content:space-between}
+.day{color:var(--ink);padding-block:11px;border-radius:12px}.day[aria-pressed=true]{background:var(--selected);border-color:var(--accent)}
+.day small{display:block;margin-top:5px;font-weight:500;overflow-wrap:anywhere}
+.track{display:block;height:14px;border-radius:5px;position:relative;background:var(--track);overflow:hidden}
+.track i{position:absolute;background:var(--warm);height:100%;border-radius:3px}
+.track:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--paper) calc(25% - 1px) 25%)}
+.range{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;margin:12px 0}.range select{width:100%;padding-inline:6px}.range button{font-size:22px;padding:0}
+hr{border:none;border-top:1px solid var(--line);margin:18px 0}
+.wide{width:100%}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}.choices button{border-color:var(--line)}.choices .soft{border-color:var(--accent)}
+footer{margin-top:16px;gap:6px}footer small{margin-right:auto}.msg{padding:12px;margin:12px 0;background:var(--selected);border-radius:12px}.error{color:var(--warn);font-weight:600}.hint{margin-top:12px;display:block}
+dialog{border:none;background:var(--paper);color:inherit;border-radius:20px;max-width:min(500px,94vw);width:100%;max-height:88dvh;padding:20px}dialog::backdrop{background:#001e2f80}
+.diff{display:grid;gap:4px;margin:12px 0;padding-top:10px;border-top:1px solid var(--line)}.diff strong{color:var(--accent)}
+.tag{display:inline-block;background:var(--selected);color:var(--accent);padding:5px 10px;border-radius:10px;font-weight:600;margin:5px 4px 5px 0}
+h2,.msg,.tag,.dim{overflow-wrap:anywhere}fieldset{padding:0;border:0;margin:0;min-width:0}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.prefs{grid-template-columns:1fr 1fr}.adapt{grid-column:1/-1}.pill{justify-content:flex-start}.range{max-width:480px}.card{padding:15px}.day{padding-block:9px}.wrap{max-width:710px}.day b{font-size:15px}}
+@media(max-width:560px){.wrap{padding:2px max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}header{padding-block:5px}.bar{margin:12px 0}.bar select,.tabs{width:100%}.bar select{flex:auto}.prefs{gap:12px;margin-bottom:12px}.pill{display:grid;grid-template-columns:1fr;gap:6px}.pill select{width:100%}.day,.scale{grid-template-columns:33px minmax(0,1fr);padding-inline:7px}.card{padding:13px}.grid{gap:12px}footer small{width:100%}footer button{flex:auto;padding-inline:8px}header small{display:none}.day small{font-size:12px}.day{padding-block:6px}.track{height:12px}dialog{padding:16px}}
+`;
+function week(fields, selected) {
+  return (
+    `<div class="scale"><span></span><div><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>` +
+    days
+      .map((k, i) => {
+        const blocks = ranges(fields[k])
+          .map(
+            ([a, b]) =>
+              `<i style="left:${a / 0.96}%;width:${(b - a) / 0.96}%"></i>`,
+          )
+          .join("");
+        const item = `<b>${dayNames[i].slice(0, 2)}</b><span><span aria-hidden="true" class="track">${blocks}</span><small>${esc(label(fields[k]))}</small></span>`;
+        return selected === undefined
+          ? `<div class="day">${item}</div>`
+          : `<button class="day" data-a="day-${i}" aria-pressed="${selected === i}">${item}</button>`;
+      })
+      .join("")
+  );
+}
+class HeatWeek extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.day = 0;
+    this.targets = new Set();
+    this.tab = "plan";
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.4.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot
+      .querySelector("header button")
+      .setAttribute("aria-label", "Menü");
+    this.wrap = this.shadowRoot.querySelector(".wrap");
+    this.shadowRoot.addEventListener("click", (e) => {
+      const a = e.target.closest("button")?.dataset.a;
+      if (a === "menu")
+        this.dispatchEvent(
+          new CustomEvent("hass-toggle-menu", {
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      else if (a && !this.busy) this.action(a);
+    });
+    this.shadowRoot.addEventListener("change", (e) => {
+      if (!this.busy) this.change(e.target);
+    });
+  }
+  set hass(hass) {
+    this.ha = hass;
+    this.toggleAttribute("dark", !!hass.themes?.darkMode);
+    if (!this.started) {
+      this.started = true;
+      this.load("routers");
+    }
+  }
+  call(op, extra = {}) {
+    return this.ha.callWS({
+      type: "fritz_smart_control_plus/week",
+      op,
+      ...(this.entry ? { entry: this.entry } : {}),
+      ...extra,
+    });
+  }
+  get dirty() {
+    return (
+      !!this.base &&
+      Object.keys(this.base).some((k) => this.base[k] !== this.draft[k])
+    );
+  }
+  get key() {
+    return days[this.day];
+  }
+  get target() {
+    return { uid: this.uid, name: this.rooms[this.uid] };
+  }
+  reset() {
+    this.targets.clear();
+    this.copy = false;
+    this.notice = "";
+    this.error = "";
+    this.review = null;
+  }
+  async load(mode) {
+    this.reset();
+    this.busy = true;
+    this.base = this.draft = this.template = null;
+    this.render();
+    try {
+      if (mode === "routers") {
+        this.routers = await this.call("routers");
+        this.entry = Object.keys(this.routers)[0];
+        if (!this.entry) throw { message: "Keine geladene FRITZ!Box." };
+        mode = "list";
+      }
+      if (mode === "list") {
+        const list = await this.call(
+          this.tab === "plan" ? "rooms" : "templates",
+        );
+        if (this.tab === "plan") this.rooms = list;
+        else this.templates = list;
+        this.uid = Object.keys(list)[0];
+      }
+      if (this.uid) {
+        if (this.tab === "plan") {
+          this.base = await this.call("read", this.target);
+          this.draft = { ...this.base };
+        } else this.template = await this.call("template", { uid: this.uid });
+      }
+    } catch (e) {
+      this.error =
+        errors[e.code] ||
+        "Abruf fehlgeschlagen. Verbindung und Zugriffsrechte prüfen.";
+    } finally {
+      this.busy = false;
+      this.render();
+    }
+  }
+  leave() {
+    return (
+      !this.dirty || window.confirm("Ungespeicherte Änderungen verwerfen?")
+    );
+  }
+  change(el) {
+    const k = el.dataset.key;
+    const v = el.value;
+    if (["router", "item"].includes(k)) {
+      if (!this.leave()) {
+        this.render();
+        return;
+      }
+      if (k === "router") {
+        this.entry = v;
+        this.rooms = this.templates = null;
+        this.load("list");
+      } else {
+        this.uid = v;
+        this.load("item");
+      }
+      return;
+    }
+    this.notice = this.error = "";
+    if (k === "adaptive") this.draft[k] = el.checked;
+    else if (["comfort", "reduced"].includes(k)) this.draft[k] = Number(v);
+    else if (k?.startsWith("period")) {
+      const [, n, end] = k.split("-");
+      const items = ranges(this.draft[this.key]);
+      items[n][end] = Number(v);
+      this.update(items);
+    }
+    this.render(k);
+  }
+  update(items) {
+    items.sort((a, b) => a[0] - b[0]);
+    if (items.some(([a, b], i) => a >= b || (i && a < items[i - 1][1]))) {
+      this.notice =
+        "Start muss vor dem Ende liegen. Komfortzeiten dürfen sich nicht überschneiden.";
+      return;
+    }
+    this.draft[this.key] =
+      items.map(([a, b]) => clock(a) + "-" + clock(b)).join(", ") || "-";
+  }
+  action(a) {
+    this.notice = this.error = "";
+    const [kind, num] = a.split("-");
+    if (a === "retry" || a === "reload") {
+      if (this.leave()) this.load("routers");
+      return;
+    }
+    if (a === "plan" || a === "templates") {
+      if (a !== this.tab && this.leave()) {
+        this.tab = a;
+        this.load("list");
+      }
+      return;
+    }
+    if (a === "cancel") {
+      this.review = null;
+      this.render();
+      return;
+    }
+    if (a === "review" || a === "commit") {
+      this.submit(a);
+      return;
+    }
+    if (!this.draft) return;
+    if (kind === "day") {
+      this.day = Number(num);
+      this.reset();
+    }
+    if (a === "reset") {
+      if (this.leave()) {
+        this.draft = { ...this.base };
+        this.reset();
+      }
+    }
+    if (kind === "delete")
+      this.update(
+        ranges(this.draft[this.key]).filter((_, i) => i !== Number(num)),
+      );
+    if (a === "add") {
+      const items = ranges(this.draft[this.key]);
+      const start = [24, 68, 48, 80, ...times.map(([v]) => v)].find(
+        (t) => t < 96 && !items.some(([a, b]) => a <= t && t < b),
+      );
+      if (start === undefined)
+        this.notice = "Dieser Tag ist bereits vollständig belegt.";
+      else
+        this.update([
+          ...items,
+          [
+            start,
+            Math.min(
+              start + 4,
+              96,
+              ...items.filter(([a]) => a > start).map(([a]) => a),
+            ),
+          ],
+        ]);
+    }
+    if (a === "copy") {
+      this.copy = !this.copy;
+      this.targets.clear();
+    }
+    if (kind === "toggle") {
+      const n = Number(num);
+      if (this.targets.has(n)) this.targets.delete(n);
+      else this.targets.add(n);
+    }
+    if (a === "all")
+      this.targets = new Set(
+        days.map((_, i) => i).filter((i) => i !== this.day),
+      );
+    if (a === "transfer") {
+      for (const i of this.targets) this.draft[days[i]] = this.draft[this.key];
+      this.copy = false;
+      this.targets.clear();
+    }
+    this.render();
+    if (kind === "day" && this.clientWidth <= 850)
+      this.wrap.querySelector("#edit").scrollIntoView({ block: "start" });
+    if (a === "copy" && this.copy)
+      this.wrap.querySelector("#copy").scrollIntoView({ block: "nearest" });
+  }
+  async submit(op) {
+    if (op === "commit" && !this.review) return;
+    this.busy = true;
+    this.render();
+    try {
+      if (op === "review") {
+        this.review = await this.call("review", {
+          ...this.target,
+          base: this.base,
+          draft: this.draft,
+        });
+      } else {
+        const ticket = this.review.ticket;
+        this.review = null;
+        this.base = await this.call("commit", { ticket, confirm: true });
+        this.draft = { ...this.base };
+        this.notice = "Gespeichert und in der FRITZ!Box geprüft.";
+      }
+    } catch (e) {
+      this.review = null;
+      this.error =
+        errors[e.code] ||
+        (op === "commit"
+          ? errors.verification
+          : "Prüfung fehlgeschlagen. Bitte Verbindung prüfen.");
+    } finally {
+      this.busy = false;
+      this.render();
+      if (this.error)
+        this.wrap
+          .querySelector('[role="alert"]')
+          ?.scrollIntoView({ block: "nearest" });
+    }
+  }
+  editor() {
+    const p = this.draft;
+    const items = ranges(p[this.key]);
+    const day = dayNames[this.day];
+    const rows = items
+      .map(
+        ([a, b], i) =>
+          `<div class="range">${select("period-" + i + "-0", times.slice(0, b), a, "Beginn " + (i + 1))}${select("period-" + i + "-1", times.slice(a + 1), b, "Ende " + (i + 1))}<button aria-label="Zeit ${i + 1} entfernen" data-a="delete-${i}">×</button></div>`,
+      )
+      .join("");
+    return `<section class="card prefs">
+  ${["comfort", "reduced"].map((k, i) => `<label class="pill"><span><i class="dot ${i ? "eco" : ""}"></i>${i ? "Eco" : "Komfort"}</span>${select(k, temps, p[k], i ? "Eco" : "Komfort")}</label>`).join("")}
+  ${p.adaptive === null ? "<small>Adaptiver Heizbeginn wird für diesen Regler nicht gemeldet.</small>" : `<label class="adapt"><input type="checkbox" data-key="adaptive" ${p.adaptive ? "checked" : ""}><span><b>Adaptiver Heizbeginn</b><small>Vor der Komfortzeit vorheizen</small></span></label>`}
+  </section>
+  ${p.reduced > p.comfort ? '<p class="msg error">Eco darf nicht über Komfort liegen.</p>' : ""}
+  <div class="grid"><section class="card"><div class="row"><h2>Deine Woche</h2><small>Tag auswählen</small></div>${week(p, this.day)}</section>
+  <section class="card" id="edit"><div class="row"><h2>${day}</h2><small>15-Minuten-Schritte</small></div>
+  ${items.length ? '<div class="range dim"><span>Von</span><span>Bis</span></div>' : '<p class="hint">Ganztägig Eco</p>'}
+  ${rows}${btn("add", "＋ Komfortzeit", "wide soft", items.length >= 5)}
+  ${this.notice ? `<p class="msg" role="status">${esc(this.notice)}</p>` : ""}
+  <hr>${btn("copy", this.copy ? "Kopieren abbrechen" : "Tag kopieren", "wide outline")}
+  ${this.copy ? `<div id="copy"><p class="hint">Alle Zeiten von ${day} ersetzen die Zeiten der ausgewählten Tage im Entwurf.</p><div class="choices">${days.map((k, i) => (i === this.day ? "" : `<button data-a="toggle-${i}" class="${this.targets.has(i) ? "soft" : ""}" aria-pressed="${this.targets.has(i)}">${this.targets.has(i) ? "✓ " : ""}${dayNames[i].slice(0, 2)}</button>`)).join("")}</div><div class="row">${btn("all", "Alle")}${btn("transfer", "Übernehmen (" + this.targets.size + ")", "primary", !this.targets.size)}</div></div>` : ""}
+  </section></div>
+  <footer><small>${this.dirty ? "Entwurf · noch nicht gespeichert" : "Stand der FRITZ!Box"}</small>${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty || p.reduced > p.comfort || this.copy)}</footer>`;
+  }
+  dialog() {
+    const { before, after } = this.review;
+    const names = {
+      reduced: "Eco",
+      comfort: "Komfort",
+      adaptive: "Adaptiver Heizbeginn",
+    };
+    return `<dialog aria-labelledby="confirm-title"><small>FRITZ!Box · ${esc(this.routers[this.entry])}</small><h2 id="confirm-title">${esc(this.target.name)} · Änderungen</h2><small>${esc(this.uid)}</small>
+  ${Object.keys(before)
+    .filter((k) => before[k] !== after[k])
+    .map(
+      (k) =>
+        `<div class="diff"><b>${names[k] || dayNames[days.indexOf(k)]}</b><small>Bisher · ${esc(val(k, before[k]))}</small><strong>Neu · ${esc(val(k, after[k]))}</strong></div>`,
+    )
+    .join("")}
+  <p>Der Wochenplan wird direkt in der FRITZ!Box geändert.</p>
+  <footer>${btn("cancel", "Zurück", "outline")}${btn("commit", "Jetzt speichern", "primary", this.busy)}</footer></dialog>`;
+  }
+  preview() {
+    const t = this.template;
+    return `<div class="grid"><section class="card"><h2>${esc(t.name)}</h2>
+  ${t.limited ? '<p class="msg error">Teilansicht · Unbekannte oder kombinierte Aktionen. Anwendung gesperrt.</p>' : ""}
+  ${t.setting ? `<p class="hint">Sollwert · <b>${esc(t.setting)}</b></p>` : ""}
+  ${t.times ? `<p class="hint"><i class="dot"></i>Komfortzeiten der Vorlage</p>${week(t.times)}` : ""}
+  ${!t.setting && !t.times ? "<p>Keine eindeutig lesbaren Zeiten oder Temperaturen.</p>" : ""}
+  </section><section class="card"><h2>Betroffene Regler</h2><p class="hint">${t.rooms.map((x) => `<span class="tag">${esc(x)}</span>`).join("") || "Keine Regler gemeldet"}</p><hr>
+  <p>Nur Vorschau. Hier wird keine Vorlage ausgelöst.</p>
+  ${t.limited ? `<small class="hint">applyType · ${esc(t.actions.join(", ") || "nicht eindeutig")}</small>` : '<small class="hint">Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>'}</section></div>`;
+  }
+  render(focus) {
+    const plan = this.tab === "plan";
+    const list = plan ? this.rooms : this.templates;
+    const options = Object.entries(list || {}).map(([id, name], _, all) => [
+      id,
+      all.filter((x) => x[1] === name).length > 1
+        ? name + " (" + id + ")"
+        : name,
+    ]);
+    this.shadowRoot.querySelector('[data-a="reload"]').disabled = this.busy;
+    this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
+  <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
+  <div class="bar"><div class="tabs">${btn("plan", "Wochenplan", plan ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}</div>
+  ${options.length ? select("item", options, this.uid, plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
+  ${this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
+  ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
+  ${this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
+  </fieldset>${this.review ? this.dialog() : ""}`;
+    const dialog = this.wrap.querySelector("dialog");
+    if (dialog) {
+      dialog.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        if (!this.busy) this.action("cancel");
+      });
+      dialog.showModal();
+    }
+    if (focus)
+      this.wrap
+        .querySelector('[data-key="' + focus + '"]')
+        ?.focus({ preventScroll: true });
+  }
+}
+if (!customElements.get("fritz-heat-week"))
+  customElements.define("fritz-heat-week", HeatWeek);

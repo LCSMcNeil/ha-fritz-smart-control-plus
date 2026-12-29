@@ -1,0 +1,105 @@
+"""Run with Playwright and local Chromium. Purely synthetic HA connection."""
+
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+script = (
+    Path(__file__).resolve().parents[1]
+    / "custom_components/fritz_smart_control_plus/panel.js"
+)
+mock = """
+const panel=document.querySelector("fritz-heat-week");
+window.writes=0;
+const two="05:30-07:00, 17:00-21:30";
+const plan={mon:two,tue:"-",wed:two,thu:two,fri:"06:00-08:15",sat:"08:00-11:00, 16:00-22:30",sun:"08:00-11:00",reduced:18,comfort:21.5,adaptive:false};
+let next;
+panel.hass={themes:{darkMode:false},callWS:async m=>{
+ switch(m.op){
+ case "routers":return {one:"Demo"};
+ case "rooms":return {a:"Badezimmer",b:"Ein langer Name zum Prüfen der Zeilenumbrüche"};
+ case "read":return {...plan,adaptive:m.uid==="b"?null:false};
+ case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
+ case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
+ case "templates":return {t:"Freier Tag",p:"Festtemperatur"};
+ case "template":return {...(m.uid==="t"?{name:"Freier Tag",times:plan,limited:true,actions:["unknown"]}:{name:"Festtemperatur",setting:"18 °C"}),rooms:["Beispiel A","<b>Text</b>"]};
+ default:throw Error()
+ }
+}};
+"""
+
+
+def test(browser, width, height):
+    page = browser.new_page(
+        viewport={"width": width, "height": height}, has_touch=width < 600
+    )
+    page.set_default_timeout(2500)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_content(
+        "<style>body{margin:0}fritz-heat-week{height:100dvh}</style><fritz-heat-week></fritz-heat-week>"
+    )
+    page.add_script_tag(path=str(script))
+    page.add_script_tag(content=mock)
+
+    def click(a):
+        page.locator(f'[data-a="{a}"]').click()
+
+    def check():
+        assert page.locator("main").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert page.evaluate("writes") == 0
+
+    page.locator("#edit").wait_for()
+    check()
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/week-{width}.png")
+    assert page.locator(".day").count() == 7
+    click("day-1")
+    click("add")
+    page.locator('[data-key="period-0-0"]').select_option("22")
+    click("add")
+    click("copy")
+    click("toggle-2")
+    click("toggle-3")
+    click("transfer")
+    check()
+    assert "05:30" in page.locator('[data-a="day-2"]').inner_text()
+    page.locator('[data-key="adaptive"]').check()
+    page.locator('[data-key="comfort"]').select_option("22")
+    click("review")
+    assert "Donnerstag" in page.locator("dialog").inner_text()
+    click("cancel")
+    check()
+    click("review")
+    click("commit")
+    assert page.evaluate("writes") == 1
+    page.evaluate("writes=0")
+    page.locator('[data-key="item"]').select_option("b")
+    assert page.locator('[data-key="adaptive"]').count() == 0
+    check()
+    click("templates")
+    check()
+    assert page.locator(".tag b").count() == 0
+    assert "Teilansicht" in page.locator(".error").inner_text()
+    assert page.locator(".day").count() == 7
+    page.locator('[data-key="item"]').select_option("p")
+    assert "18 °C" in page.locator("main").inner_text()
+    check()
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = (
+            pw.webkit.launch()
+            if os.getenv("WEBKIT")
+            else pw.chromium.launch(
+                executable_path=os.getenv("CHROMIUM"), args=["--no-sandbox"]
+            )
+        )
+        for size in [(390, 844), (320, 640), (768, 1024), (1024, 768), (1440, 960)]:
+            test(browser, *size)
+            print("OK", size)
+        browser.close()

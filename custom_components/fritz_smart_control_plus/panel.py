@@ -1,0 +1,205 @@
+"""Admin-only local panel. No timers, services, or background writes."""
+
+import secrets
+from pathlib import Path
+from time import monotonic
+
+import voluptuous as vol
+from homeassistant.components import panel_custom
+from homeassistant.components import websocket_api as ws
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
+
+from . import DOMAIN, api, templates
+from .plan import DAYS, Plan
+
+URL = "/fritz-smart-control-plus/0.4.0/panel.js"
+PENDING = f"{DOMAIN}_reviews"
+
+
+async def register(hass):
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(URL, str(Path(__file__).with_name("panel.js")), False)]
+    )
+    hass.data[PENDING] = {}
+    ws.async_register_command(hass, command)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path="fritz-heizplan",
+        webcomponent_name="fritz-heat-week",
+        module_url=URL,
+        sidebar_title="Heizpläne",
+        sidebar_icon="mdi:calendar-clock",
+        require_admin=True,
+        embed_iframe=False,
+    )
+
+
+def preview(cfg, uid):
+    """Only return display data. Unknown template actions remain locked."""
+    with api.session(cfg) as call:
+        raw = call(templates.ROOT + "/" + templates.valid_id(uid))
+        t = raw["template"]
+        if (
+            raw["UID"] != uid
+            or t.get("memberType") != "thermostat"
+            or t.get("isAutoCreated") is not False
+            or raw.get("scenario")
+        ):
+            raise api.Problem("unsafe_template")
+        names = {r["UID"]: r["name"] for r in call("overview/units")}
+        rooms = [names.get(k, "Unbekannter Regler") for k in t["memberUnitUids"]]
+        result = {
+            "name": raw["name"],
+            "rooms": rooms,
+            "times": None,
+            "setting": None,
+            "limited": True,
+            "actions": [],
+        }
+        actions = raw.get("applyType")
+        if isinstance(actions, list):
+            result["actions"] = [s[:48] for s in actions if isinstance(s, str)][:10]
+        # Never pass the raw response, IDs, login data or executable actions through.
+        h = (t.get("interfaces") or {}).get("thermostatInterface") or {}
+        spec = h.get("setPointTemperature") or {}
+        if h.get("mode") == "setPointTemperature":
+            if spec.get("mode") == "temperature" and templates.valid_temp(
+                spec.get("celsius")
+            ):
+                result["setting"] = f"{spec['celsius']:g} °C"
+            elif spec.get("mode") in ("reduced", "comfort"):
+                result["setting"] = "Eco" if spec["mode"] == "reduced" else "Komfort"
+        if t.get("timer"):
+            try:
+                # The timetable only contains labels, never infer temperatures.
+                fields = Plan.from_timer(t["timer"], 8, 28).fields()
+                result["times"] = {d: fields[d] for d in DAYS}
+            except api.ERRORS:
+                pass
+        try:
+
+            def snapshot(path):
+                return (
+                    raw
+                    if path == templates.ROOT + "/" + templates.valid_id(uid)
+                    else call(path)
+                )
+
+            known = templates.read(snapshot, uid)
+        except api.ERRORS:
+            return result
+        result["limited"] = False
+        result["rooms"] = list(known.rooms.values())
+        result["times"] = known.times
+        return result
+
+
+def review(cfg, uid, name, base, fields):
+    old = api.transact(cfg, uid, name)
+    if old.fields() != base:
+        raise api.Problem("changed")
+    try:
+        if set(fields) != set(base) or any(
+            not isinstance(fields[k], str) or len(fields[k]) > 90 for k in DAYS
+        ):
+            raise ValueError
+        new = Plan.parse(fields)
+        old.patch(new)
+        if old == new:
+            raise ValueError
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise api.Problem("invalid") from None
+    return old, new
+
+
+async def handle(hass, user, msg):
+    entries = {
+        e.entry_id: e
+        for e in hass.config_entries.async_entries(DOMAIN)
+        if e.state == ConfigEntryState.LOADED
+    }
+    op = msg["op"]
+    if op == "routers":
+        return {key: e.title for key, e in entries.items()}
+    entry = entries.get(msg.get("entry"))
+    if entry is None:
+        raise api.Problem("changed")
+    pending = hass.data[PENDING]
+    key = (user, entry.entry_id)
+    lock = entry.runtime_data
+    async with lock:
+        if entry.state != ConfigEntryState.LOADED or entry.runtime_data is not lock:
+            raise api.Problem("changed")
+        cfg = entry.data
+        run = hass.async_add_executor_job
+        if op == "rooms":
+            return await run(api.devices, cfg)
+        if op == "templates":
+            return await run(templates.catalog, cfg)
+        if op == "template":
+            return await run(preview, cfg, msg["uid"])
+        if op == "commit":
+            record = pending.pop(key, None)
+            if not record or msg.get("confirm") is not True:
+                raise api.Problem("changed")
+            token, expires, origin, version, uid, name, old, new = record
+            if (
+                msg.get("ticket") != token
+                or monotonic() >= expires
+                or lock is not origin
+                or entry.modified_at != version
+            ):
+                raise api.Problem("changed")
+            saved = await run(api.transact, cfg, uid, name, old, new)
+            return saved.fields()
+        uid, name = msg["uid"], msg["name"]
+        templates.valid_id(uid)
+        if op == "read":
+            return (await run(api.transact, cfg, uid, name)).fields()
+        if op != "review":
+            raise api.Problem("invalid")
+        pending.pop(key, None)
+        version = entry.modified_at
+        old, new = await run(review, cfg, uid, name, msg["base"], msg["draft"])
+        token = secrets.token_urlsafe(24)
+        pending[key] = (token, monotonic() + 300, lock, version, uid, name, old, new)
+        return {"ticket": token, "before": old.fields(), "after": new.fields()}
+
+
+@ws.websocket_command(
+    {
+        "type": DOMAIN + "/week",
+        vol.Required("op"): vol.In(
+            ("routers", "rooms", "read", "templates", "template", "review", "commit")
+        ),
+        vol.Optional("entry"): str,
+        vol.Optional("uid"): str,
+        vol.Optional("name"): str,
+        vol.Optional("draft"): dict,
+        vol.Optional("base"): dict,
+        vol.Optional("confirm"): bool,
+        vol.Optional("ticket"): str,
+    }
+)
+@ws.require_admin
+@ws.async_response
+async def command(hass, connection, msg):
+    try:
+        result = await handle(hass, connection.user.id, msg)
+    except api.ERRORS as exc:
+        reason = str(exc) if isinstance(exc, api.Problem) else "connection"
+        if reason not in (
+            "changed",
+            "unsupported",
+            "access",
+            "invalid",
+            "verification",
+            "unsafe_template",
+        ):
+            reason = "connection"
+        connection.send_error(
+            msg["id"], reason, "Heizplan konnte nicht verarbeitet werden."
+        )
+    else:
+        connection.send_result(msg["id"], result)

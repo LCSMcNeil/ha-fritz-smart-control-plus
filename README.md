@@ -1,8 +1,19 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.3.1 · Testversion für Home Assistant ab 2025.10**
+**0.4.0 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
+
+## Heizpläne in der Seitenleiste
+
+Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren sichtbar. **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** bleibt als bisheriger Dialog erhalten. Es sind keine Dashboard-Ressourcen einzutragen.
+
+1. Regler wählen. Orange Balken zeigen Komfortzeiten in der Ortszeit der Box. Alle Lücken sind Eco. Wähle einen Tag, um Zeiten in Viertelstunden einzustellen. Mit **24:00** endet ein Zeitfenster um Mitternacht.
+2. **Tag kopieren** ersetzt im Entwurf die Zeiten aller ausgewählten Tage. Eco, Komfort und der optionale adaptive Heizbeginn gelten für den ganzen Wochenplan.
+3. **Änderungen prüfen** liest den Ausgangsstand nochmals ein. Erst **Jetzt speichern** schreibt den geprüften Entwurf. Nach fünf Minuten verfällt die Bestätigung. Neue Prüfungen desselben Benutzers für dieselbe Box ersetzen die vorherige Vorschau. Bei Konflikten neu laden und vergleichen.
+4. **Vorlagen** ist eine reine Vorschau. Bei unbekanntem `applyType` zeigt sie nur eindeutig lesbare Teile. Eine Teilansicht beschreibt nicht zwingend alle Auswirkungen. Der separate Dialog prüft die Vorlage vor jeder Anwendung weiterhin streng.
+
+Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
 
 ## Installation über HACS
 
@@ -88,3 +99,8 @@ Ab Home Assistant 2026.3 liegt das lokale Integrationssymbol im Ordner `brand`. 
 ## Entwicklung
 
 Mit installiertem Home Assistant im Projektverzeichnis `python -m unittest discover -s tests` ausführen. Die Tests verwenden simulierte Geräte. Keine Netzwerkverbindung zur Box erforderlich.
+
+
+### Browserprüfung
+
+Mit Playwright und installierten Testbrowsern im Projektverzeichnis `python tests/panel_browser.py` und `WEBKIT=1 python tests/panel_browser.py` ausführen. Die fünf Fenstergrößen verwenden simulierte Antworten und benötigen keinen Zugang zu Home Assistant.
