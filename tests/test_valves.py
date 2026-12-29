@@ -117,14 +117,61 @@ class Parser(unittest.TestCase):
         export.assert_not_called()
 
     def test_existing_device(self):
+        hass = MagicMock()
+        hass.config_entries.async_entries.return_value = [
+            SimpleNamespace(entry_id="official")
+        ]
+        device = SimpleNamespace(id="original", identifiers={("fritzbox", AIN)})
+        with patch.object(
+            sensor.dr, "async_entries_for_config_entry", return_value=[device]
+        ) as lookup:
+            registry = MagicMock()
+            self.assertIs(sensor.find_official(hass, registry, AIN), device)
+            lookup.assert_called_once_with(registry, "official")
+            self.assertIsNone(sensor.find_official(hass, registry, OTHER))
+            self.assertIsNone(
+                sensor.ValveSensor(MagicMock(), AIN, "steps", None, device).device_info
+            )
+
+    def test_migrate_only_matching_sensor(self):
         registry = MagicMock()
-        self.assertEqual(
-            sensor.device_info(registry, AIN, {}), {"identifiers": {("fritzbox", AIN)}}
+        device = SimpleNamespace(id="original", config_entries={"plus", "official"})
+        entry = SimpleNamespace(entry_id="plus")
+        registry.async_get.return_value = SimpleNamespace(
+            config_entries={"plus"},
+            name_by_user=None,
+            area_id=None,
+            disabled_by=None,
+            labels=set(),
+            identifiers={("fritzbox", AIN)},
         )
-        registry.async_get_device.return_value = None
-        self.assertEqual(
-            sensor.device_info(registry, AIN, read(fixture())[AIN])["name"], "Same name"
-        )
+        items = [
+            SimpleNamespace(
+                unique_id=a.replace(" ", "") + "_position",
+                platform=sensor.DOMAIN,
+                entity_id="sensor.test" + str(n),
+                device_id="old",
+            )
+            for n, a in enumerate((AIN, OTHER))
+        ]
+        with (
+            patch.object(sensor.er, "async_get") as entities,
+            patch.object(
+                sensor.er, "async_entries_for_config_entry", return_value=items
+            ),
+            patch.object(sensor.er, "async_entries_for_device", return_value=[]),
+        ):
+            sensor.link_device(MagicMock(), entry, registry, AIN, device)
+            entities.return_value.async_update_entity.assert_called_once_with(
+                "sensor.test0", device_id="original"
+            )
+            registry.async_update_device.assert_called_once_with(
+                "old", remove_config_entry_id="plus"
+            )
+            registry.async_update_device.reset_mock()
+            registry.async_get.return_value.name_by_user = "My device"
+            sensor.link_device(MagicMock(), entry, registry, AIN, device)
+            registry.async_update_device.assert_not_called()
 
     def test_availability(self):
         coordinator = SimpleNamespace(data=read(fixture()), last_update_success=True)

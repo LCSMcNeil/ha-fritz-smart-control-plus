@@ -14,6 +14,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
@@ -48,18 +49,51 @@ def collect(cfg, lock):
         lock.release()
 
 
-def device_info(registry, ain, row):
-    # Link by hardware ID only. Do not write to the official device's metadata.
-    for key in (ain, ain.replace(" ", "")):
-        identifiers = {("fritzbox", key)}
-        if registry.async_get_device(identifiers=identifiers) is not None:
-            return dr.DeviceInfo(identifiers=identifiers)
-    return dr.DeviceInfo(
-        identifiers={(DOMAIN, ain)},
-        name=row["name"],
-        manufacturer="AVM",
-        model=row.get("model") or "FRITZ! Thermostat",
-    )
+def find_official(hass, registry, ain):
+    """Match only devices actually owned by a fritzbox entry, even with duplicate identifiers."""
+    keys = {("fritzbox", ain), ("fritzbox", ain.replace(" ", ""))}
+    matches = {
+        device.id: device
+        for config in hass.config_entries.async_entries("fritzbox")
+        for device in dr.async_entries_for_config_entry(registry, config.entry_id)
+        if device.identifiers & keys
+    }
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
+def link_device(hass, entry, registry, ain, device):
+    """Keep sensor entity IDs and history when correcting a 0.2.0 association."""
+    if entry.entry_id not in device.config_entries:
+        device = registry.async_update_device(
+            device.id, add_config_entry_id=entry.entry_id
+        )
+    entities = er.async_get(hass)
+    expected = {f"{ain.replace(' ', '')}_{k}" for k in METRICS}
+    previous = set()
+    for item in er.async_entries_for_config_entry(entities, entry.entry_id):
+        if (
+            item.platform != DOMAIN
+            or item.unique_id not in expected
+            or item.device_id == device.id
+        ):
+            continue
+        if item.device_id:
+            previous.add(item.device_id)
+        entities.async_update_entity(item.entity_id, device_id=device.id)
+    # Detach only our own empty, uncustomized placeholder. Never remove the original.
+    for old_id in previous:
+        old = registry.async_get(old_id)
+        if (
+            old
+            and old.config_entries == {entry.entry_id}
+            and not (old.name_by_user or old.area_id or old.labels or old.disabled_by)
+            and old.identifiers in ({("fritzbox", ain)}, {(DOMAIN, ain)})
+            and not er.async_entries_for_device(
+                entities, old_id, include_disabled_entities=True
+            )
+        ):
+            registry.async_update_device(old_id, remove_config_entry_id=entry.entry_id)
+    return device
 
 
 class ValveCoordinator(DataUpdateCoordinator):
@@ -94,7 +128,7 @@ class ValveCoordinator(DataUpdateCoordinator):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = ValveCoordinator(hass, entry)
-    known = set()
+    known = {}
     registry = dr.async_get(hass)
 
     @callback
@@ -103,13 +137,28 @@ async def async_setup_entry(hass, entry, async_add_entities):
             return
         additions = []
         for ain, row in coordinator.data.items():
+            device = find_official(hass, registry, ain)
+            if device is not None and known.get(ain) != device.id:
+                device = link_device(hass, entry, registry, ain, device)
+                if ain in known:
+                    known[ain] = device.id
+                    continue
             if ain in known:
                 continue
-            info = device_info(registry, ain, row)
-            additions.extend(
-                ValveSensor(coordinator, ain, key, info) for key in METRICS
+            info = (
+                None
+                if device
+                else dr.DeviceInfo(
+                    identifiers={(DOMAIN, ain)},
+                    name=row["name"],
+                    manufacturer="AVM",
+                    model=row.get("model") or "FRITZ! Thermostat",
+                )
             )
-            known.add(ain)
+            additions.extend(
+                ValveSensor(coordinator, ain, key, info, device) for key in METRICS
+            )
+            known[ain] = device.id if device else None
         if additions:
             async_add_entities(additions)
 
@@ -121,11 +170,12 @@ class ValveSensor(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator, ain, key, info):
+    def __init__(self, coordinator, ain, key, info, device=None):
         super().__init__(coordinator)
         self.ain = ain
         self.key = key
         self._attr_device_info = info
+        self.device_entry = device
         self._attr_unique_id = f"{ain.replace(' ', '')}_{key}"
         self._attr_translation_key = key
         self._attr_icon = METRICS[key]

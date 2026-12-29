@@ -1,6 +1,6 @@
 # FRITZ!Smart Control Plus
 
-**0.2.0 · Testversion für Home Assistant ab 2025.10**
+**0.2.1 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -19,7 +19,7 @@ Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan ble
 - Alle 15 Minuten lädt die Integration für alle Regler zusammen einen normalen Supportexport über HTTPS. Die Erzeugung kann mehrere Minuten dauern. Der Wochenplan-Editor bleibt währenddessen nutzbar.
 - Die Box muss dem eingerichteten Benutzer Zugriff auf die Supportdaten erlauben. Die Datei enthält vertrauliche Informationen. Sie wird zeilenweise im Arbeitsspeicher verarbeitet, weder gespeichert noch an externe Dienste übertragen. Nur die ausgewählten Messwerte gelangen als Sensoren in die HA-Historie. Keine Supportdatei in GitHub hochladen.
 - Unter **Geräte & Dienste** das jeweilige Thermostat öffnen. Die neuen Entitäten stehen in der Kategorie **Diagnose**. Die Erkennung gleicht die Geräteübersicht mit der AIN im Supportexport ab, auch wenn Namen doppelt vorkommen. Eine bestehende Gerätezuordnung der Integration `fritzbox` hat Vorrang. Ohne Treffer legt die Integration ein eigenes Gerät an.
-- Weitere Thermostate mit unterstütztem Datenformat kommen beim nächsten erfolgreichen Durchlauf hinzu. Nicht erreichbare Regler, fehlende Werte und fehlgeschlagene Abrufe erscheinen als nicht verfügbar. Entfernte Geräte werden nicht automatisch aus der Registry gelöscht.
+- Weitere Thermostate mit unterstütztem Datenformat kommen beim nächsten erfolgreichen Durchlauf hinzu. Nicht erreichbare Regler, fehlende Werte und fehlgeschlagene Abrufe erscheinen als nicht verfügbar. Bei einem eindeutigen Treffer zieht 0.2.1 die eigenen Sensoren zum vorhandenen Gerät um. Ihre bisherigen Entitäts-IDs bleiben erhalten. Leere, unbenutzte Platzhalter der Integration werden dabei abgekoppelt.
 - Die Diagnose nutzt ein undokumentiertes Exportformat. Geprüft mit einem Export der FRITZ!Box 6660 Cable unter FRITZ!OS 8.51 mit FRITZ!Smart Thermo 302. Andere Firmwarestände und Modelle können abweichen.
 
 | Sensor | Bedeutung |
