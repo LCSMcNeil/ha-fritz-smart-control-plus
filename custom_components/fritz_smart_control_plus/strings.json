@@ -41,9 +41,9 @@
   "options": {
     "step": {
       "init": {
-        "title": "Open schedule",
+        "title": "Schedules and templates",
         "data": {
-          "uid": "Thermostat"
+          "uid": "Thermostat or heating templates"
         }
       },
       "edit": {
@@ -99,12 +99,42 @@
           "reduced": "Eco",
           "adaptive": "Adaptive heating"
         }
+      },
+      "templates": {
+        "title": "Heating templates",
+        "data": {
+          "item": "Select template"
+        }
+      },
+      "template_view": {
+        "title": "{name}",
+        "description": "{details}",
+        "data": {
+          "action": "Action"
+        }
+      },
+      "template_edit": {
+        "title": "Temperature template",
+        "description": "Saving stores the template on the FRITZ!Box without triggering it.",
+        "data": {
+          "name": "Name",
+          "rooms": "Thermostats",
+          "temperature": "Target temperature"
+        }
+      },
+      "template_confirm": {
+        "title": "{action} · {name}",
+        "description": "{details}\n\nLeave unchecked to go back. Applying can overwrite current settings.",
+        "data": {
+          "confirm": "Confirm selected action"
+        }
       }
     },
     "error": {
       "invalid": "Check periods and temperatures. Up to four switches each way per day. At least one weekly comfort period. Eco cannot exceed comfort.",
       "overlap": "This period overlaps another comfort period.",
-      "range": "Select both times. End must be after start."
+      "range": "Select both times. End must be after start.",
+      "template_input": "Check name, devices and temperature."
     },
     "abort": {
       "connection": "Check connectivity, HTTPS, certificate and login.",
@@ -112,9 +142,11 @@
       "unchanged": "Schedule unchanged.",
       "cancelled": "Cancelled without saving.",
       "access": "Configuration access denied.",
-      "changed": "Device or schedule changed. Reopen editor.",
+      "changed": "Device, schedule or template changed. Reopen the editor.",
       "unsupported": "Could not safely read the schedule. Check failed at {field}. No change.",
-      "verification": "Save result uncertain. Check the FRITZ!Box before retrying."
+      "verification": "Result uncertain. Check the router before retrying.",
+      "unsafe_template": "Unsupported template configuration.",
+      "duplicate": "Template name already taken."
     }
   },
   "entity": {

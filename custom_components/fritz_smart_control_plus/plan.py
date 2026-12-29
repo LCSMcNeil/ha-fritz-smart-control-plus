@@ -108,8 +108,7 @@ class Plan:
         return cls(tuple(week), data["reduced"], data["comfort"], data.get("adaptive"))
 
     @classmethod
-    def read(cls, unit):
-        timer = unit["timer"]
+    def from_timer(cls, timer, reduced, comfort, adaptive=None):
         require(isinstance(timer, dict), "timer")
         require(
             timer.get("timerMode") == "weekly",
@@ -149,6 +148,15 @@ class Plan:
         for e in events:
             idx = e["time"] // 15
             week[idx:] = [e["temperaturePreset"] == "comfort"] * (672 - idx)
+        require(any(week), "weekly.no_comfort")
+        plan = cls(
+            tuple(week), reduced, comfort, adaptive if type(adaptive) is bool else None
+        )
+        require(plan.events() == events, "weekly.transitions")
+        return plan
+
+    @classmethod
+    def read(cls, unit):
         interface = unit["interfaces"]["thermostatInterface"]
 
         def temp(key):
@@ -167,13 +175,9 @@ class Plan:
 
         reduced, comfort = temp("reduced"), temp("comfort")
         require(reduced <= comfort, "reduced > comfort")
-        require(any(week), "weekly.no_comfort")
-        adaptive = interface.get("adaptiveHeatingModeEnabled")
-        plan = cls(
-            tuple(week), reduced, comfort, adaptive if type(adaptive) is bool else None
+        return cls.from_timer(
+            unit["timer"], reduced, comfort, interface.get("adaptiveHeatingModeEnabled")
         )
-        require(plan.events() == events, "weekly.transitions")
-        return plan
 
     def patch(self, new):
         body = {}

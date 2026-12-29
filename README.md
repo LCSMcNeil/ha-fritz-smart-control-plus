@@ -1,6 +1,6 @@
 # FRITZ!Smart Control Plus
 
-**0.2.1 · Testversion für Home Assistant ab 2025.10**
+**0.3.0 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -49,7 +49,18 @@ Unter **Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** ein T
 - Vorschau prüfen. Erst ein gesetzter Haken und das Absenden der Bestätigung erlauben einen einzelnen Schreibversuch. Für Zeitänderungen wird die gesamte Wochenliste gesendet. Geänderte Temperaturen werden separat als Felder desselben Aufrufs übermittelt.
 - Direkt vorher wird der Plan erneut gelesen, danach mit dem gewünschten Ergebnis verglichen. Keine parallelen Änderungen vornehmen. Zwischen Lesen und Schreiben bleibt ein kurzes Zeitfenster. Bei unklarem Ausgang direkt in der Box prüfen. Kein automatischer Wiederholungsversuch oder Rollback. Die Prüfung bestätigt die gespeicherte Konfiguration, keine Ventilbewegung.
 
-Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppenpläne, Vorlagen und Boost-Steuerung sind im Editor nicht enthalten.
+Nur verbundene Einzelregler mit bereits aktivem Wochenplan und regulären Temperaturwerten werden unterstützt. Gruppenpläne und Boost-Steuerung sind im Editor nicht enthalten.
+
+## Heizvorlagen ab 0.3.0
+
+Unter **Konfigurieren → Heizvorlagen** eine Vorlage der FRITZ!Box auswählen oder eine Temperaturvorlage erstellen. Für Einzelregler sind feste Sollwerte von 8 bis 28 °C in halben Schritten möglich.
+
+- **Nur speichern** erstellt oder ersetzt eine Festtemperaturvorlage. Die Integration liest das Ergebnis zurück. Bereits vorhandene Verknüpfungen in der Box können die geänderte Vorlage künftig auslösen.
+- **Jetzt anwenden** löst die ausgewählte Vorlage nach Bestätigung einmalig aus. Wochenvorlagen ersetzen die Wochenpläne der angezeigten Regler. Die Antwort der Box bestätigt die Annahme des Befehls. Die tatsächliche Umsetzung am Heizkörper separat prüfen.
+- Bestehende reine Wochen-, Komfort- und Eco-Vorlagen lassen sich ansehen und anwenden. Bearbeiten ist für Festtemperaturen verfügbar. Szenarien, gemischte Aktionen, verzögerte Vorlagen und Gruppen sind ausgeschlossen.
+- Ohne Haken kehrt die Bestätigung zur Vorschau oder zum Entwurf zurück. Schließen verwirft den Entwurf. Keine automatischen Auslösungen durch diese Integration.
+
+Die Vorlagenfunktion ist mit simulierten Antworten getestet. Vor dem ersten Anwenden Geräte und Zeiten mit der Box abgleichen.
 
 ## Entwicklung
 

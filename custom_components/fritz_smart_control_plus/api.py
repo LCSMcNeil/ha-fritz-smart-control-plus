@@ -59,14 +59,14 @@ def connect(host, port, pin=None):
 
 @contextmanager
 def session(cfg, *, diagnostics=False):
-    def request(path, data=None, sid=None):
+    def request(path, data=None, sid=None, *, post=False):
         headers = {"Connection": "close"}
         method = "GET"
         if sid:
             headers["Authorization"] = "AVM-SID " + sid
         if data is not None:
             if sid:
-                method = "PUT"
+                method = "POST" if post else "PUT"
                 headers["Content-Type"] = "application/json"
                 data = json.dumps(data).encode()
             else:
@@ -103,9 +103,9 @@ def session(cfg, *, diagnostics=False):
     if not re.fullmatch("[0-9a-fA-F]{16}", sid) or not int(sid, 16):
         raise Problem("login_failed")
 
-    def call(path, body=None):
-        raw = request("/api/v0/smarthome/" + path, body, sid)
-        if body is None:
+    def call(path, body=None, *, post=False):
+        raw = request("/api/v0/smarthome/" + path, body, sid, post=post)
+        if body is None or (post and path == "configuration/templates"):
             return json.loads(raw)
 
     try:

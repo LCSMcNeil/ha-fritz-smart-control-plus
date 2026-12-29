@@ -41,9 +41,9 @@
   "options": {
     "step": {
       "init": {
-        "title": "Heizplan öffnen",
+        "title": "Heizpläne und Vorlagen",
         "data": {
-          "uid": "Thermostat"
+          "uid": "Thermostat oder Heizvorlagen"
         }
       },
       "edit": {
@@ -99,12 +99,42 @@
           "reduced": "Eco",
           "adaptive": "Adaptiver Heizbeginn"
         }
+      },
+      "templates": {
+        "title": "Heizvorlagen",
+        "data": {
+          "item": "Vorlage auswählen"
+        }
+      },
+      "template_view": {
+        "title": "{name}",
+        "description": "{details}",
+        "data": {
+          "action": "Aktion"
+        }
+      },
+      "template_edit": {
+        "title": "Temperaturvorlage",
+        "description": "Speichern legt die Vorlage in der FRITZ!Box ab. Sie wird dabei nicht ausgelöst.",
+        "data": {
+          "name": "Name",
+          "rooms": "Heizkörperregler",
+          "temperature": "Solltemperatur"
+        }
+      },
+      "template_confirm": {
+        "title": "{action} · {name}",
+        "description": "{details}\n\nOhne Haken geht es zurück. Anwenden kann laufende Einstellungen überschreiben.",
+        "data": {
+          "confirm": "Ausgewählte Aktion bestätigen"
+        }
       }
     },
     "error": {
       "invalid": "Zeiten, Überschneidungen und Temperaturen prüfen. Maximal vier Wechsel je Richtung pro Tag. Mindestens eine Komfortphase pro Woche. Eco höchstens so hoch wie Komfort.",
       "overlap": "Diese Zeit überschneidet sich mit einer anderen Komfortzeit.",
-      "range": "Bitte Anfang und Ende wählen. Das Ende muss nach dem Anfang liegen."
+      "range": "Bitte Anfang und Ende wählen. Das Ende muss nach dem Anfang liegen.",
+      "template_input": "Namen, Geräteauswahl und Temperatur prüfen."
     },
     "abort": {
       "connection": "FRITZ!Box nicht erreichbar. HTTPS, Zertifikat und Anmeldung prüfen.",
@@ -112,9 +142,11 @@
       "unchanged": "Plan unverändert.",
       "cancelled": "Ohne Speichern beendet.",
       "access": "Zugriff auf die Konfiguration verweigert.",
-      "changed": "Gerät oder Plan geändert. Bitte neu öffnen.",
+      "changed": "Gerät, Plan oder Vorlage geändert. Bitte neu öffnen.",
       "unsupported": "Heizplan konnte nicht sicher gelesen werden. Prüfstelle {field}. Keine Änderung.",
-      "verification": "Speicherergebnis unklar. Direkt in der FRITZ!Box prüfen, bevor du es erneut versuchst."
+      "verification": "Ergebnis unklar. Vor einem weiteren Versuch direkt in der Box prüfen.",
+      "unsafe_template": "Diese Vorlage kann nicht sicher verarbeitet werden.",
+      "duplicate": "Dieser Vorlagenname ist bereits vergeben."
     }
   },
   "entity": {

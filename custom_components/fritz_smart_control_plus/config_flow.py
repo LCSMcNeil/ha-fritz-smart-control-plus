@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from . import DOMAIN, api
+from . import DOMAIN, api, templates
 from .plan import DAYS, Plan, clock
 
 
@@ -174,6 +174,7 @@ class Editor(config_entries.OptionsFlow):
                 return await self.async_step_certificate()
             except api.ERRORS:
                 return self.async_abort(reason="connection")
+            self.de = str(self.hass.config.language).startswith("de")
             if not self.choices:
                 return self.async_abort(reason="empty")
             return self.async_show_form(
@@ -181,11 +182,19 @@ class Editor(config_entries.OptionsFlow):
                 data_schema=vol.Schema(
                     {
                         vol.Required("uid"): vol.In(
-                            {k: f"{v} ({k})" for k, v in self.choices.items()}
+                            {
+                                "__templates__": self.tr(
+                                    "Heizvorlagen", "Heating templates"
+                                ),
+                                **{k: f"{v} ({k})" for k, v in self.choices.items()},
+                            }
                         )
                     }
                 ),
             )
+        if user_input["uid"] == "__templates__":
+            self.template_cfg = dict(self.config_entry.data)
+            return await self.async_step_templates()
         self.uid = user_input["uid"]
         self.name = self.choices[self.uid]
         try:
@@ -478,4 +487,186 @@ class Editor(config_entries.OptionsFlow):
                 )
             except api.ERRORS:
                 return self.async_abort(reason="verification")
+        return self.async_create_entry(title="", data=dict(entry.options))
+
+    def template_error(self, exc):
+        reason = str(exc)
+        if reason not in (
+            "unsafe_template",
+            "changed",
+            "access",
+            "duplicate",
+            "verification",
+        ):
+            reason = (
+                "unsafe_template"
+                if isinstance(exc, (ValueError, TypeError, KeyError, AttributeError))
+                else "connection"
+            )
+        return self.async_abort(reason=reason)
+
+    async def async_step_templates(self, user_input=None):
+        try:
+            if user_input is None:
+                rows = await self.hass.async_add_executor_job(
+                    templates.catalog, self.template_cfg
+                )
+                self.template_rows = rows
+                options = {k: f"{v} ({k})" for k, v in rows.items()}
+                options.update(
+                    new=self.tr("Neue Temperaturvorlage", "New temperature template"),
+                    back=self.tr("Zurück", "Back"),
+                )
+                return self.async_show_form(
+                    step_id="templates",
+                    data_schema=vol.Schema({vol.Required("item"): choices(options)}),
+                )
+            uid = user_input["item"]
+            self.draft = None
+            self.template_source = None
+            if uid == "back":
+                return await self.async_step_init()
+            if uid == "new":
+                return await self.async_step_template_edit()
+            self.template_source = await self.hass.async_add_executor_job(
+                templates.inspect_template, self.template_cfg, uid
+            )
+            if self.template_source.name != self.template_rows.get(uid) or any(
+                self.choices.get(k) != v for k, v in self.template_source.rooms.items()
+            ):
+                return self.async_abort(reason="changed")
+        except api.ERRORS as exc:
+            return self.template_error(exc)
+        return await self.async_step_template_view()
+
+    def template_text(self):
+        if self.draft:
+            name, rooms, value = self.draft
+            detail = f"{value:g} °C"
+        else:
+            s = self.template_source
+            name, rooms = s.name, s.rooms
+            detail = {
+                "comfort": self.tr("Komfort", "Comfort"),
+                "reduced": "Eco",
+                "temperature": f"{s.value} °C",
+                "weekly": self.tr(
+                    "Ersetzt die Wochenpläne dieser Regler",
+                    "Replaces these weekly schedules",
+                ),
+            }[s.mode]
+            if s.times:
+                labels = (
+                    ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+                    if self.de
+                    else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                )
+                detail += "\n\n" + "  \n".join(
+                    f"{d} · {s.times[k]}" for d, k in zip(labels, DAYS, strict=True)
+                )
+        devices = "  \n".join(f"{v} ({k})" for k, v in rooms.items())
+        return {"name": name, "details": detail + "\n\n" + devices}
+
+    async def async_step_template_view(self, user_input=None):
+        if user_input is None:
+            actions = {"back": self.tr("Zurück", "Back")}
+            if self.template_source.mode == "temperature":
+                actions["edit"] = self.tr("Bearbeiten", "Edit")
+            actions["apply"] = self.tr("Anwendung prüfen", "Review activation")
+            return self.async_show_form(
+                step_id="template_view",
+                description_placeholders=self.template_text(),
+                data_schema=vol.Schema({vol.Required("action"): choices(actions)}),
+            )
+        if user_input["action"] == "edit":
+            return await self.async_step_template_edit()
+        if user_input["action"] == "apply":
+            self.draft = None
+            return await self.async_step_template_confirm()
+        return await self.async_step_templates()
+
+    async def async_step_template_edit(self, user_input=None):
+        s = self.template_source
+        name, rooms, value = self.draft or (
+            (s.name, s.rooms, s.value) if s else ("", {}, 18)
+        )
+        errors = {}
+        if user_input is not None:
+            name = user_input["name"].strip()
+            value = user_input["temperature"]
+            try:
+                rooms = {k: self.choices[k] for k in user_input["rooms"]}
+                templates.fixed_body(name, rooms, value)
+            except api.ERRORS:
+                errors["base"] = "template_input"
+            else:
+                self.draft = (name, rooms, value)
+                return await self.async_step_template_confirm()
+        return self.async_show_form(
+            step_id="template_edit",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required("name", default=name): str,
+                    vol.Required("rooms", default=list(rooms)): choices(
+                        {k: f"{v} ({k})" for k, v in self.choices.items()},
+                        multiple=True,
+                    ),
+                    vol.Required("temperature", default=value): selector.NumberSelector(
+                        {
+                            "min": 8,
+                            "max": 28,
+                            "step": 0.5,
+                            "mode": "box",
+                            "unit_of_measurement": "°C",
+                        }
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_template_confirm(self, user_input=None):
+        saving = self.draft is not None
+        if user_input is None:
+            action = (
+                self.tr("Nur speichern", "Save only")
+                if saving
+                else self.tr("Jetzt anwenden", "Apply now")
+            )
+            details = self.template_text()
+            if saving and self.template_source:
+                details["details"] = (
+                    self.tr("Ersetzt", "Replaces")
+                    + f" „{self.template_source.name}“\n\n"
+                    + details["details"]
+                )
+            return self.async_show_form(
+                step_id="template_confirm",
+                description_placeholders={**details, "action": action},
+                data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            )
+        if user_input.get("confirm") is not True:
+            return await (
+                self.async_step_template_edit()
+                if saving
+                else self.async_step_template_view()
+            )
+        entry = self.config_entry
+        if entry.state != config_entries.ConfigEntryState.LOADED:
+            return self.async_abort(reason="connection")
+        async with entry.runtime_data:
+            if (
+                entry.data != self.template_cfg
+                or entry.state != config_entries.ConfigEntryState.LOADED
+            ):
+                return self.async_abort(reason="changed")
+            try:
+                await self.hass.async_add_executor_job(
+                    templates.commit,
+                    self.template_cfg,
+                    self.template_source,
+                    self.draft,
+                )
+            except api.ERRORS as exc:
+                return self.template_error(exc)
         return self.async_create_entry(title="", data=dict(entry.options))
