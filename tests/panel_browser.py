@@ -15,7 +15,7 @@ window.writes=0;
 const two="05:30-07:00, 17:00-21:30";
 const plan={mon:two,tue:"-",wed:two,thu:two,fri:"06:00-08:15",sat:"08:00-11:00, 16:00-22:30",sun:"08:00-11:00",reduced:18,comfort:21.5,adaptive:false};
 let next;
-window.stored=0;
+window.stored=0;window.activated=0;
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
@@ -25,9 +25,11 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
  case "templates":return {t:"Freier Tag",p:"Festtemperatur",u:"Unvollständig"};
- case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,editable:weekly,revision:"v1",limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C",editable:{temperature:18},revision:"v2"}),rooms:["Beispiel A","<b>Text</b>"]};
+ case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,editable:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"v1",limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C",editable:{temperature:18},revision:"v2"}),rooms:["Beispiel A","<b>Text</b>"]};
  case "template_review":if(!m.revision || m.name!==(m.uid==="t"?"Freier Tag":"Festtemperatur"))throw Error();return {ticket:"storage",before:m.base,after:m.draft};
  case "template_commit":if(m.ticket!=="storage"||!m.confirm)throw Error();stored++;return {verified:true};
+ case "activate_review":return {ticket:"explicit",activation:{fields:weekly,summer:"01.05. bis 31.08.",devices:[{name:"Regler A",comfort:22,reduced:18,changes:["mon"]}]}};
+ case "activate_commit":if(m.ticket!=="explicit"||!m.confirm)throw Error();activated++;return {verified:true};
  default:throw Error()
  }
 }};
@@ -85,7 +87,15 @@ def test(browser, width, height):
     click("templates")
     check()
     assert page.get_by_text("<b>Text</b>", exact=True).count() == 1
-    assert "Anwenden in der FRITZ!Box" in page.locator('[role="status"]').inner_text()
+    assert page.get_by_text("Vorlage bearbeiten", exact=True).count() == 1
+    click("activate")
+    assert "01.05. bis 31.08." in page.locator("dialog").inner_text()
+    assert "Regler A" in page.locator("dialog").inner_text()
+    click("cancel")
+    assert page.evaluate("activated") == 0
+    click("activate")
+    click("commit")
+    assert page.evaluate("activated") == 1
     assert "01.05. bis 31.08." in page.locator("main").inner_text()
     assert "Komfort 21 °C" in page.locator("main").inner_text()
     assert "32 Std. 45 Min." in page.locator("main").inner_text()
@@ -94,10 +104,12 @@ def test(browser, width, height):
     click("editTemplate")
     assert page.locator('[data-key="comfort"]').count() == 0
     page.locator('[data-key="period-0-1"]').select_option("25")
+    page.locator('[data-key="summerEnd"]').select_option("30.09.")
     click("copy")
     click("toggle-1")
     click("transfer")
     click("review")
+    assert "30.09." in page.locator("dialog").inner_text()
     assert "Dienstag" in page.locator("dialog").inner_text()
     assert "nicht angewendet" in page.locator("dialog").inner_text()
     click("cancel")
@@ -122,6 +134,7 @@ def test(browser, width, height):
     assert page.locator(".day").count() == 0
     assert "18 °C" not in page.locator("main").inner_text()
     check()
+    assert page.evaluate("activated") == 1
     assert not errors, errors
     page.close()
 

@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, template_editor, templates
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.5.1/panel.js"
+URL = "/fritz-smart-control-plus/0.5.2/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -173,6 +173,99 @@ def preview(cfg, uid):
         return result
 
 
+def activation_snapshot(call, uid, name, revision):
+    """Allow only explicitly enumerated effects. Read every member before activation."""
+    raw, rooms, fields = template_editor.inspect(call, uid)
+    if name != raw["name"] or template_editor.signature(raw, rooms) != revision:
+        raise api.Problem("changed")
+    summer = None
+    if template_editor.ON_OFF in raw["applyType"]:
+        h = raw["template"]["interfaces"]["thermostatInterface"]
+        summer = summer_period(h)
+        templates.ensure(summer is not None)
+    states = {}
+    for member, label in rooms.items():
+        u = call("configuration/units/" + templates.valid_id(member))
+        if not api.eligible(u) or u["UID"] != member or u["name"] != label:
+            raise api.Problem("changed")
+        h = u["interfaces"]["thermostatInterface"]
+        states[member] = {
+            "name": label,
+            "plan": Plan.read(u).fields(),
+            "summer": h.get("summerPeriod"),
+            "holidays": h.get("holidayPeriods"),
+            "target": h.get("setPointTemperature"),
+        }
+    return states, fields, summer
+
+
+def activation_review(cfg, uid, name, revision):
+    with api.session(cfg) as call:
+        states, fields, summer = activation_snapshot(call, uid, name, revision)
+    devices = []
+    for state in states.values():
+        plan = state["plan"]
+        devices.append(
+            {
+                "name": state["name"],
+                "comfort": plan["comfort"],
+                "reduced": plan["reduced"],
+                "changes": [k for k in DAYS if k in fields and plan[k] != fields[k]],
+                "summer": summer_period(
+                    {"mode": "summerPeriod", "summerPeriod": state["summer"]}
+                )
+                if summer
+                else None,
+            }
+        )
+    return states, {"fields": fields, "summer": summer, "devices": devices}
+
+
+def activate(cfg, uid, name, revision, expected):
+    with api.session(cfg) as call:
+        states, fields, summer = activation_snapshot(call, uid, name, revision)
+        if states != expected:
+            raise api.Problem("changed")
+        try:
+            call(
+                templates.OVERVIEW + "/" + templates.valid_id(uid),
+                {"triggerEvent": True},
+                post=True,
+            )
+            after, _, _ = activation_snapshot(call, uid, name, revision)
+            for k, state in after.items():
+                if "temperature" in fields:
+                    target = state.get("target") or {}
+                    if (
+                        target.get("mode") != "temperature"
+                        or target.get("celsius") != fields["temperature"]
+                    ):
+                        return False
+                elif any(state["plan"][d] != fields[d] for d in DAYS):
+                    return False
+                if (
+                    any(
+                        state["plan"][v] != expected[k]["plan"][v]
+                        for v in ("adaptive", "comfort", "reduced")
+                    )
+                    or state["holidays"] != expected[k]["holidays"]
+                ):
+                    return False
+                if summer:
+                    if (
+                        summer_period(
+                            {"mode": "summerPeriod", "summerPeriod": state["summer"]}
+                        )
+                        != summer
+                    ):
+                        return False
+                elif state["summer"] != expected[k]["summer"]:
+                    return False
+            return True
+        except api.ERRORS:
+            raise api.Problem("verification") from None
+
+
 def review(cfg, uid, name, base, fields):
     old = api.transact(cfg, uid, name)
     if old.fields() != base:
@@ -217,7 +310,7 @@ async def handle(hass, user, msg):
             return await run(templates.catalog, cfg)
         if op == "template":
             return await run(preview, cfg, msg["uid"])
-        if op in ("commit", "template_commit"):
+        if op in ("commit", "template_commit", "activate_commit"):
             record = pending.pop(key, None)
             if not record or msg.get("confirm") is not True:
                 raise api.Problem("changed")
@@ -230,6 +323,8 @@ async def handle(hass, user, msg):
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "activate_commit":
+                return {"verified": await run(activate, cfg, uid, name, new, old)}
             if op == "template_commit":
                 await run(template_editor.save, cfg, uid, old, new)
                 return {"verified": True}
@@ -239,11 +334,14 @@ async def handle(hass, user, msg):
         templates.valid_id(uid)
         if op == "read":
             return (await run(api.transact, cfg, uid, name)).fields()
-        if op not in ("review", "template_review"):
+        if op not in ("review", "template_review", "activate_review"):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        if op == "template_review":
+        if op == "activate_review":
+            new = msg["revision"]
+            old, summary = await run(activation_review, cfg, uid, name, new)
+        elif op == "template_review":
             old, new = await run(
                 template_editor.prepare,
                 cfg,
@@ -267,6 +365,8 @@ async def handle(hass, user, msg):
             new,
             op.replace("review", "commit"),
         )
+        if op == "activate_review":
+            return {"ticket": token, "activation": summary}
         if op == "template_review":
             return {"ticket": token, "before": old, "after": new[1]}
         return {"ticket": token, "before": old.fields(), "after": new.fields()}
@@ -286,6 +386,8 @@ async def handle(hass, user, msg):
                 "commit",
                 "template_review",
                 "template_commit",
+                "activate_review",
+                "activate_commit",
             )
         ),
         vol.Optional("entry"): str,

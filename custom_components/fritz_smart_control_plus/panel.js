@@ -29,18 +29,32 @@ const label = (line) =>
     ? "Ganztägig Eco"
     : line.replaceAll("-", "–").replaceAll(", ", " · ");
 const val = (k, v) =>
-  k === "adaptive"
-    ? v
-      ? "Ein"
-      : "Aus"
-    : days.includes(k)
-      ? label(v)
-      : String(v).replace(".", ",") + " °C";
+  k.startsWith("summer")
+    ? v || "Kein Zeitraum"
+    : k === "adaptive"
+      ? v
+        ? "Ein"
+        : "Aus"
+      : days.includes(k)
+        ? label(v)
+        : String(v).replace(".", ",") + " °C";
 const btn = (a, txt, cls = "", disabled = false) =>
   `<button data-a="${a}" class="${cls}" ${disabled ? "disabled" : ""}>${txt}</button>`;
 const select = (key, values, selected, title) =>
   `<select aria-label="${title}" data-key="${key}">${values.map(([k, v]) => `<option value="${esc(k)}" ${String(k) === String(selected) ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
 const times = Array.from({ length: 97 }, (_, i) => [i, clock(i)]);
+const calendar = [
+  ["", "Auswählen"],
+  ...Array.from({ length: 366 }, (_, i) => {
+    const d = new Date(Date.UTC(2000, 0, i + 1));
+    const v =
+      String(d.getUTCDate()).padStart(2, "0") +
+      "." +
+      String(d.getUTCMonth() + 1).padStart(2, "0") +
+      ".";
+    return [v, v];
+  }),
+];
 const temps = Array.from({ length: 41 }, (_, i) => [
   8 + i / 2,
   val("temp", 8 + i / 2),
@@ -123,7 +137,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -244,7 +258,8 @@ class HeatWeek extends HTMLElement {
       return;
     }
     this.notice = this.error = "";
-    if (k === "adaptive") this.draft[k] = el.checked;
+    if (k === "summerStart" || k === "summerEnd") this.draft[k] = v;
+    else if (k === "adaptive") this.draft[k] = el.checked;
     else if (["comfort", "reduced", "temperature"].includes(k))
       this.draft[k] = Number(v);
     else if (k?.startsWith("period")) {
@@ -286,6 +301,10 @@ class HeatWeek extends HTMLElement {
     }
     if (a === "review" || a === "commit") {
       this.submit(a);
+      return;
+    }
+    if (a === "activate" && this.template?.editable && !this.draft) {
+      this.submit("activate");
       return;
     }
     if (a === "editTemplate" && this.template?.editable) {
@@ -367,7 +386,12 @@ class HeatWeek extends HTMLElement {
     this.busy = true;
     this.render();
     try {
-      if (op === "review") {
+      if (op === "activate") {
+        this.review = await this.call("activate_review", {
+          ...this.target,
+          revision: this.template.revision,
+        });
+      } else if (op === "review") {
         this.review = await this.call(
           this.template ? "template_review" : "review",
           {
@@ -378,8 +402,22 @@ class HeatWeek extends HTMLElement {
           },
         );
       } else {
+        const activating = !!this.review.activation;
         const ticket = this.review.ticket;
         this.review = null;
+        if (activating) {
+          const result = await this.call("activate_commit", {
+            ticket,
+            confirm: true,
+          });
+          await this.load("item");
+          if (this.template)
+            this.notice =
+              result?.verified === true
+                ? "Vorlage aktiviert. In der FRITZ!Box geprüft."
+                : "Anforderung gesendet. Ergebnis noch nicht vollständig bestätigt. Bitte vor einem weiteren Versuch in der FRITZ!Box prüfen.";
+          return;
+        }
         if (this.template) {
           const saved = await this.call("template_commit", {
             ticket,
@@ -415,13 +453,21 @@ class HeatWeek extends HTMLElement {
   editor() {
     const p = this.draft;
     const banner = this.template
-      ? `<section class="card"><div class="row"><h2>${esc(this.template.name)}</h2>${btn("exitTemplate", "Zur Vorschau", "outline")}</div><p class="hint">Nur Vorlage bearbeiten · ${this.template.rooms.map(esc).join(", ")}</p><small>Speichern ändert keinen aktiven Heizplan. ${this.template.actions?.includes("thermostatOnOff") ? "Nur die Zeiten werden übertragen." : ""}</small></section>`
+      ? `<section class="card"><div class="row"><h2>${esc(this.template.name)}</h2>${btn("exitTemplate", "Zur Vorschau", "outline")}</div><p class="hint">Nur Vorlage bearbeiten · ${this.template.rooms.map(esc).join(", ")}</p><small>Speichern ändert keinen aktiven Heizplan. </small></section>`
       : "";
     if (this.template && "temperature" in p)
       return (
         banner +
         `<section class="card"><label class="pill">Festtemperatur ${select("temperature", temps, p.temperature, "Festtemperatur")}</label></section><footer>${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty)}</footer>`
       );
+    const seasonError =
+      this.template &&
+      (p.summerStart !== this.base.summerStart ||
+        p.summerEnd !== this.base.summerEnd) &&
+      (!p.summerStart || !p.summerEnd || p.summerStart === p.summerEnd);
+    const season = this.template
+      ? `<section class="card"><h3>Sommerbetrieb</h3><small>${this.template.summer ? "Gespeichert · " + esc(this.template.summer) : "Kein Zeitraum in dieser Vorlage. Beide Daten wählen, um ihn hinzuzufügen."}</small><div class="row"><label>Von ${select("summerStart", calendar, p.summerStart, "Sommerbeginn")}</label><label>Bis ${select("summerEnd", calendar, p.summerEnd, "Sommerende")}</label></div><small>Jährlich · In dieser Zeit gilt Frostschutz.</small>${seasonError ? '<p class="msg error">Zwei unterschiedliche Daten wählen oder den Entwurf verwerfen.</p>' : ""}</section>`
+      : "";
     const items = ranges(p[this.key]);
     const day = dayNames[this.day];
     const rows = items
@@ -432,6 +478,7 @@ class HeatWeek extends HTMLElement {
       .join("");
     return (
       banner +
+      season +
       (this.template
         ? ""
         : `<section class="card prefs">
@@ -448,16 +495,29 @@ class HeatWeek extends HTMLElement {
   <hr>${btn("copy", this.copy ? "Kopieren abbrechen" : "Tag kopieren", "wide outline")}
   ${this.copy ? `<div id="copy"><p class="hint">Alle Zeiten von ${day} ersetzen die Zeiten der ausgewählten Tage im Entwurf.</p><div class="choices">${days.map((k, i) => (i === this.day ? "" : `<button data-a="toggle-${i}" class="${this.targets.has(i) ? "soft" : ""}" aria-pressed="${this.targets.has(i)}">${this.targets.has(i) ? "✓ " : ""}${dayNames[i].slice(0, 2)}</button>`)).join("")}</div><div class="row">${btn("all", "Alle")}${btn("transfer", "Übernehmen (" + this.targets.size + ")", "primary", !this.targets.size)}</div></div>` : ""}
   </section></div>
-  <footer><small>${this.dirty ? "Entwurf · noch nicht gespeichert" : "Stand der FRITZ!Box"}</small>${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty || p.reduced > p.comfort || this.copy)}</footer>`
+  <footer><small>${this.dirty ? "Entwurf · noch nicht gespeichert" : "Stand der FRITZ!Box"}</small>${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty || p.reduced > p.comfort || this.copy || seasonError)}</footer>`
     );
   }
   dialog() {
+    if (this.review.activation) {
+      const { fields, summer, devices } = this.review.activation;
+      const fixed = "temperature" in fields;
+      return `<dialog aria-labelledby="confirm-title"><small>FRITZ!Box · ${esc(this.routers[this.entry])}</small>
+      <h2 id="confirm-title">${esc(this.template.name)} aktivieren?</h2>
+      <p class="hint">${fixed ? "Neuer Sollwert " + esc(val("temperature", fields.temperature)) : "Ersetzt den Wochenplan der folgenden Regler. Die Temperaturen stammen von den Reglern."}</p>
+      <p class="msg"><b>Sommerbetrieb</b> · ${esc(summer || "Keine Änderung am Regler")}</p>
+      ${devices.map((d) => `<div class="diff"><b>${esc(d.name)}</b>${fixed ? "" : `<small>Komfort ${esc(val("comfort", d.comfort))} · Eco ${esc(val("reduced", d.reduced))}</small><span>${d.changes.length ? "Geänderte Tage · " + d.changes.map((k) => dayNames[days.indexOf(k)].slice(0, 2)).join(", ") : "Zeiten unverändert"}</span>`}${summer ? `<small>Bisheriger Sommerbetrieb · ${esc(d.summer || "unbekannt")}</small>` : ""}</div>`).join("")}
+      ${fixed ? "" : week(fields)}
+      <footer>${btn("cancel", "Abbrechen", "outline", this.busy)}${btn("commit", "Jetzt aktivieren", "primary", this.busy)}</footer></dialog>`;
+    }
     const { before, after } = this.review;
     const names = {
       reduced: "Eco",
       comfort: "Komfort",
       adaptive: "Adaptiver Heizbeginn",
       temperature: "Festtemperatur",
+      summerStart: "Sommerbeginn",
+      summerEnd: "Sommerende",
     };
     return `<dialog aria-labelledby="confirm-title"><small>FRITZ!Box · ${esc(this.routers[this.entry])}</small><h2 id="confirm-title">${esc(this.target.name)} · Änderungen</h2><small>${this.template ? "Vorlage für " + this.template.rooms.map(esc).join(", ") : esc(this.uid)}</small>
   ${Object.keys(before)
@@ -500,12 +560,14 @@ class HeatWeek extends HTMLElement {
       connection: "Die Regler konnten nicht vollständig abgefragt werden.",
     };
     const editNotes = {
-      members: "Mindestens ein Regler ist offline oder nicht eindeutig zugeordnet.",
+      members:
+        "Mindestens ein Regler ist offline oder nicht eindeutig zugeordnet.",
       interfaces: "Die Vorlage enthält weitere Gerätefunktionen.",
       mode: "Diese Betriebsart unterstützt der Editor noch nicht.",
       periods: "Die Box meldet ein unbekanntes Urlaubsformat.",
       summer: "Der Sommerbetrieb ist nicht eindeutig lesbar.",
-      format: "Die Kombination der gespeicherten Funktionen wird nicht unterstützt."
+      format:
+        "Die Kombination der gespeicherten Funktionen wird nicht unterstützt.",
     };
     const devices = t.rooms
       .map((room, i) => {
@@ -524,13 +586,13 @@ class HeatWeek extends HTMLElement {
     return `<div class="grid"><section class="card">
     ${this.notice ? `<p class="msg" role="status">${esc(this.notice)}</p>` : ""}
     <div class="row"><h2>${esc(t.name)}</h2><span class="tag">Vorschau</span></div>
-    ${t.editable ? btn("editTemplate", t.times ? "Zeiten bearbeiten" : "Temperatur bearbeiten", "wide primary") : ""}
+    ${t.editable ? btn("editTemplate", "Vorlage bearbeiten", "wide primary") : ""}
     ${t.setting ? `<div class="diff"><small>Sollwert der Vorlage</small><h2>${esc(t.setting)}</h2></div>` : ""}
     ${t.times ? `<p class="hint"><i class="dot"></i>${minutes ? "Komfort " + duration + " pro Woche" : "Die ganze Woche Eco"}</p>${week(t.times)}` : ""}
     ${hasPlan && !t.times ? '<p class="msg">Wochenplan vorhanden, Zeiten nicht eindeutig lesbar.</p>' : ""}
     ${hasTarget && !t.setting ? '<p class="msg">Temperaturvorgabe nicht eindeutig lesbar.</p>' : ""}
     ${!hasPlan && !hasTarget && !hasSummer && !t.setting && !t.times ? '<p class="hint">Keine eindeutigen Zeit- oder Temperaturangaben verfügbar.</p>' : ""}
-    ${hasSummer ? `<div class="diff"><b>Sommerbetrieb / Heizfunktion</b><span>${esc(t.summer || "Zeitraum oder Schaltzustand unklar")}</span></div>` : ""}
+    <div class="diff"><b>Sommerbetrieb</b><span>${hasSummer ? esc(t.summer || "Zeitraum oder Schaltzustand unklar") : "Keine Änderung am Regler"}</span></div>
     ${t.delay > 0 ? `<p>Verzögerung · ${esc(t.delay)} Sekunden</p>` : ""}
     </section><section class="card"><h2>Betroffene Regler</h2>
     ${devices || "Keine Regler gemeldet"}
@@ -538,7 +600,7 @@ class HeatWeek extends HTMLElement {
     ${t.times && !hasTarget && !t.setting ? '<p class="hint">Der Wochenplan legt die Zeiten fest. Komfort und Eco richten sich nach dem jeweiligen Regler.</p>' : ""}
     <hr>
     ${!t.editable ? `<p class="hint">${esc(editNotes[t.edit_reason] || "Keine bearbeitbare Zeit- oder Temperaturvorgabe verfügbar.")}</p>` : ""}
-    ${t.limited ? `<div class="msg" role="status"><b>${t.editable ? "Anwenden in der FRITZ!Box" : "Nur ansehen"}</b><p>${esc(reasons[t.reason] || "Einige Einstellungen sind nicht eindeutig lesbar.")} Für die vollständige Prüfung und Anwendung öffne die FRITZ!Box.</p></div>` : '<small class="hint">Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>'}
+    ${t.editable ? `<p class="hint">Aktivieren überträgt die gespeicherten Einstellungen auf die Regler. Zuerst wird die Wirkung geprüft.</p>${btn("activate", "Vorlage aktivieren", "wide outline")}` : t.limited ? `<div class="msg" role="status">${esc(reasons[t.reason] || "Bitte direkt in der FRITZ!Box prüfen.")}</div>` : "<small>Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>"}
     </section></div>`;
   }
   render(focus) {

@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.5.1 · Testversion für Home Assistant ab 2025.10**
+**0.5.2 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -13,7 +13,8 @@ Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren
 3. **Änderungen prüfen** liest den Ausgangsstand nochmals ein. Erst **Jetzt speichern** schreibt den geprüften Entwurf. Nach fünf Minuten verfällt die Bestätigung. Neue Prüfungen desselben Benutzers für dieselbe Box ersetzen die vorherige Vorschau. Bei Konflikten neu laden und vergleichen.
 4. **Vorlagen** zeigt gespeicherte Zeitfenster und die Komfortdauer pro Woche. Die Temperaturen an den Reglern sind separat gekennzeichnet.
 5. **Zeiten bearbeiten** öffnet die Wochenansicht mit Mehrfachauswahl beim Kopieren. Bei einer reinen Festtemperaturvorlage gibt es stattdessen **Temperatur bearbeiten**. Vor dem Speichern zeigt die Integration die betroffenen Regler und alle Unterschiede. **Vorlage speichern** aktualisiert nur die Vorlage. Bereits bestehende Verknüpfungen können sie später auslösen.
-6. Bei kombinierten Wochenvorlagen mit zusätzlicher Schaltfunktion kann der Editor nur den Timer ändern. Eine Freigabe zum Anwenden folgt daraus nicht. Die Integration liest die Vorlage erneut, prüft die Revision einschließlich der Nebenfunktionen und vergleicht nach dem Speichern die komplette Antwort. Wenn die Prüfung fehlschlägt, den Stand in der FRITZ!Box kontrollieren. Es gibt keinen automatischen zweiten Schreibversuch.
+6. In Wochenvorlagen lässt sich der jährliche Sommerbetrieb durch Auswahl beider Daten hinzufügen oder anpassen. Während dieses Zeitraums gilt Frostschutz. Eine reine Zeitänderung sendet nur den Timer. Ohne Sommeraktion behält jeder Regler seine eigene Einstellung. Die Integration liest die Vorlage erneut, prüft die Revision einschließlich der Nebenfunktionen und vergleicht nach dem Speichern die komplette Antwort. Wenn die Prüfung fehlschlägt, den Stand in der FRITZ!Box kontrollieren. Es gibt keinen automatischen zweiten Schreibversuch.
+7. **Vorlage aktivieren** prüft die gespeicherte Fassung und alle betroffenen Einzelregler. Erst **Jetzt aktivieren** ruft die Vorlage in der Box auf. Prüfe Zeiten, Regler und bei kombinierten Vorlagen auch die Sommerperiode. Nach dem Aufruf vergleicht die Integration den Stand in der Box. Das bestätigt keine physische Ventilstellung. Bei fehlender Bestätigung zuerst den Stand prüfen.
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
 

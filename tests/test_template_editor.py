@@ -30,9 +30,20 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         )
         self.ignore = False
 
-        def call(path, body=None):
+        self.realistic_unit = unit(plan())
+        self.realistic_unit["interfaces"]["thermostatInterface"]["summerPeriod"] = {
+            "enabled": False
+        }
+        self.activations = 0
+
+        def call(path, body=None, *, post=False):
+            if post:
+                self.assertEqual(path, "overview/templates/test%201")
+                self.assertEqual(body, {"triggerEvent": True})
+                self.activations += 1
+                return
             if path == "configuration/units/test%201" and body is None:
-                return unit(plan())
+                return deepcopy(self.realistic_unit)
             if path == "overview/units" and body is None:
                 return [unit(plan())]
             self.assertEqual(path, "configuration/templates/test%201")
@@ -42,6 +53,14 @@ class Editing(unittest.IsolatedAsyncioTestCase):
                 self.writes.append(body["template"])
                 if not self.ignore:
                     self.raw["template"].update(deepcopy(body["template"]))
+                if (
+                    body["template"]
+                    .get("interfaces", {})
+                    .get("thermostatInterface", {})
+                    .get("mode")
+                    == "summerPeriod"
+                ):
+                    self.raw["applyType"] = ["thermostatOnOff", templates.TIME]
             return deepcopy(self.raw)
 
         self.enterContext(patch.object(api, "session", return_value=nullcontext(call)))
@@ -148,6 +167,9 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         self.raw["template"]["interfaces"]["thermostatInterface"]["summerPeriod"][
             "enabled"
         ] = True
+        self.raw["template"]["interfaces"]["thermostatInterface"][
+            "summerPeriod"
+        ].update(startTime=1440, endTime=2880)
         with self.assertRaisesRegex(api.Problem, "changed"):
             await self.op(
                 "template_review",
@@ -188,3 +210,78 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         ticket = await self.review()
         await self.op("template_commit", ticket=ticket, confirm=True)
         self.assertEqual(set(self.writes[0]), {"timer"})
+
+    async def activation(self):
+        rev = (await self.op("template"))["revision"]
+        return await self.op("activate_review", revision=rev)
+
+    async def test_activation(self):
+        r = await self.activation()
+        self.assertIn("Aus", r["activation"]["summer"])
+        self.assertEqual(self.activations, 0)
+        self.assertTrue(
+            (await self.op("activate_commit", ticket=r["ticket"], confirm=True))[
+                "verified"
+            ]
+        )
+        with self.assertRaises(api.Problem):
+            await self.op("activate_commit", ticket=r["ticket"], confirm=True)
+        self.assertEqual(self.activations, 1)
+        self.assertFalse(self.writes)
+
+    async def test_wrong_approval(self):
+        with self.assertRaises(api.Problem):
+            await self.op("activate_commit", ticket=await self.review(), confirm=True)
+        with self.assertRaises(api.Problem):
+            await self.op("activate_commit", ticket=(await self.activation())["ticket"])
+        self.assertEqual(self.activations, 0)
+
+    async def test_activation_conflict(self):
+        r = await self.activation()
+        self.realistic_unit["timer"] = unit(plan(fri="09:00-10:00"))["timer"]
+        with self.assertRaises(api.Problem):
+            await self.op("activate_commit", ticket=r["ticket"], confirm=True)
+        self.assertEqual(self.activations, 0)
+
+    async def test_unverified(self):
+        self.raw["template"]["timer"] = unit(plan(fri="09:00-10:00"))["timer"]
+        r = await self.activation()
+        self.assertFalse(
+            (await self.op("activate_commit", ticket=r["ticket"], confirm=True))[
+                "verified"
+            ]
+        )
+        self.assertEqual(self.activations, 1)
+
+    async def test_bad_summer(self):
+        self.raw["template"]["interfaces"]["thermostatInterface"]["summerPeriod"] = {
+            "enabled": True
+        }
+        self.assertNotIn("revision", await self.op("template"))
+        with self.assertRaises(api.Problem):
+            await self.op("activate_review", revision="obsolete")
+        self.assertEqual(self.activations, 0)
+
+    async def test_add_summer(self):
+        self.raw["applyType"] = [templates.TIME]
+        self.raw["template"].pop("interfaces")
+        ticket = await self.review(summerStart="29.02.", summerEnd="30.09.")
+        await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertEqual(set(self.writes[0]), {"interfaces"})
+        self.assertEqual((await self.op("template"))["summer"], "29.02. bis 30.09.")
+        self.assertEqual(self.activations, 0)
+
+    async def test_summer_and_time(self):
+        ticket = await self.review(
+            summerStart="01.05.", summerEnd="31.08.", tue="06:00-07:00"
+        )
+        await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertEqual(set(self.writes[0]), {"interfaces", "timer"})
+        self.assertEqual((await self.op("template"))["summer"], "01.05. bis 31.08.")
+        self.assertEqual(self.activations, 0)
+
+    async def test_invalid_calendar(self):
+        for start, end in [("31.04.", "30.05."), ("01.01.", ""), ("01.05.", "01.05.")]:
+            with self.assertRaises(api.Problem):
+                await self.review(summerStart=start, summerEnd=end)
+        self.assertFalse(self.writes)

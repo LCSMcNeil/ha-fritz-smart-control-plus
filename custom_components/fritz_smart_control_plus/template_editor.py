@@ -3,11 +3,33 @@
 import hashlib
 import json
 from copy import deepcopy
+from datetime import date, timedelta
 
 from . import api, templates
 from .plan import DAYS, Plan
 
 ON_OFF = "thermostatOnOff"
+
+
+def calendar_day(value):
+    templates.ensure(type(value) is int and 0 <= value <= 525600 and value % 1440 == 0)
+    return (date(2000, 1, 1) + timedelta(days=value // 1440)).strftime("%d.%m.")
+
+
+def summer_patch(draft):
+    try:
+        values = []
+        for key in ("summerStart", "summerEnd"):
+            day, month, end = draft[key].split(".")
+            minutes = (date(2000, int(month), int(day)) - date(2000, 1, 1)).days * 1440
+            if end or calendar_day(minutes) != draft[key]:
+                raise ValueError
+            values.append(minutes)
+        if values[0] == values[1]:
+            raise ValueError
+        return {"enabled": True, "startTime": values[0], "endTime": values[1]}
+    except api.ERRORS:
+        raise api.Problem("invalid") from None
 
 
 def signature(raw, rooms):
@@ -85,7 +107,18 @@ def editable(raw, rooms):
                 "summer",
             )
     p = Plan.from_timer(t["timer"], 8, 28).fields()
-    return {d: p[d] for d in DAYS}
+    fields = {d: p[d] for d in DAYS}
+    summer = h.get("summerPeriod") or {}
+    if ON_OFF in actions:
+        check(type(summer.get("enabled")) is bool, "summer")
+        if summer["enabled"]:
+            fields.update(
+                summerStart=calendar_day(summer.get("startTime")),
+                summerEnd=calendar_day(summer.get("endTime")),
+            )
+            return fields
+    fields.update(summerStart="", summerEnd="")
+    return fields
 
 
 def inspect(call, uid):
@@ -109,6 +142,8 @@ def prepare(cfg, uid, name, base, draft, revision):
         try:
             if any(not isinstance(v, str) or len(v) > 90 for v in draft.values()):
                 raise ValueError
+            if any(fields[k] != draft[k] for k in ("summerStart", "summerEnd")):
+                summer_patch(draft)
             parsed = Plan.parse(dict(draft, reduced=8, comfort=28)).fields()
             if any(parsed[k] != draft[k] for k in DAYS):
                 raise ValueError
@@ -131,10 +166,27 @@ def save(cfg, uid, base, change):
             )
             patch = {"interfaces": t["interfaces"]}
         else:
-            t["timer"]["weekly"] = Plan.parse(
-                dict(draft, reduced=8, comfort=28)
-            ).events()
-            patch = {"timer": {"timerMode": "weekly", "weekly": t["timer"]["weekly"]}}
+            patch = {}
+            if any(fields[k] != draft[k] for k in DAYS):
+                t["timer"]["weekly"] = Plan.parse(
+                    dict(draft, reduced=8, comfort=28)
+                ).events()
+                patch["timer"] = {"timerMode": "weekly", "weekly": t["timer"]["weekly"]}
+            if any(fields[k] != draft[k] for k in ("summerStart", "summerEnd")):
+                summer = summer_patch(draft)
+                h = t.setdefault("interfaces", {}).setdefault("thermostatInterface", {})
+                if not isinstance(h, dict):
+                    raise api.Problem("invalid")
+                h["summerPeriod"] = summer
+                if ON_OFF not in expected["applyType"]:
+                    expected["applyType"] = [ON_OFF, templates.TIME]
+                    h["mode"] = "summerPeriod"
+                patch["interfaces"] = {
+                    "thermostatInterface": {
+                        "mode": "summerPeriod",
+                        "summerPeriod": summer,
+                    }
+                }
         try:
             call(
                 templates.ROOT + "/" + templates.valid_id(uid),
