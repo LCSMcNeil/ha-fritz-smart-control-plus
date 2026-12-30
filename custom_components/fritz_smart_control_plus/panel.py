@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, templates
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.4.1/panel.js"
+URL = "/fritz-smart-control-plus/0.4.2/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -62,6 +62,8 @@ def current_presets(unit):
     result = {}
     for key in ("comfort", "reduced"):
         spec = h.get(key + "Temperature") or {}
+        if not isinstance(spec, dict):
+            continue
         value = spec.get("celsius")
         if spec.get("mode") == "temperature" and templates.valid_temp(value):
             result[key] = value
@@ -105,14 +107,17 @@ def preview(cfg, uid):
             summer_period(h) if "thermostatOnOff" in result["actions"] else None
         )
         spec = h.get("setPointTemperature") or {}
-        if h.get("mode") == "setPointTemperature":
+        if (
+            templates.TEMP in result["actions"]
+            and h.get("mode") == "setPointTemperature"
+        ):
             if spec.get("mode") == "temperature" and templates.valid_temp(
                 spec.get("celsius")
             ):
                 result["setting"] = f"{spec['celsius']:g} °C"
             elif spec.get("mode") in ("reduced", "comfort"):
                 result["setting"] = "Eco" if spec["mode"] == "reduced" else "Komfort"
-        if t.get("timer"):
+        if templates.TIME in result["actions"] and t.get("timer"):
             try:
                 # The timetable only contains labels, never infer temperatures.
                 fields = Plan.from_timer(t["timer"], 8, 28).fields()
@@ -131,6 +136,8 @@ def preview(cfg, uid):
             known = templates.read(snapshot, uid)
         except templates.TemplateError as exc:
             result["reason"] = {
+                "template.keys": "extra",
+                "thermostatInterface.mode / keys": "extra",
                 "applyType": "actions",
                 "timer / interfaces": "extra",
                 "UID / scenario / delayTime": "delay",

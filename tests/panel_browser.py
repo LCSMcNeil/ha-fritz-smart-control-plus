@@ -22,8 +22,8 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "read":return {...plan,adaptive:m.uid==="b"?null:false};
  case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
- case "templates":return {t:"Freier Tag",p:"Festtemperatur"};
- case "template":return {...(m.uid==="t"?{name:"Freier Tag",times:plan,limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C"}),rooms:["Beispiel A","<b>Text</b>"]};
+ case "templates":return {t:"Freier Tag",p:"Festtemperatur",u:"Unvollständig"};
+ case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C"}),rooms:["Beispiel A","<b>Text</b>"]};
  default:throw Error()
  }
 }};
@@ -84,10 +84,16 @@ def test(browser, width, height):
     assert "Nur ansehen" in page.locator('[role="status"]').inner_text()
     assert "01.05. bis 31.08." in page.locator("main").inner_text()
     assert "Komfort 21 °C" in page.locator("main").inner_text()
+    assert "32 Std. 45 Min." in page.locator("main").inner_text()
     assert "applyType" not in page.locator("main").inner_text()
     assert page.locator(".day").count() == 7
     page.locator('[data-key="item"]').select_option("p")
     assert "18 °C" in page.locator("main").inner_text()
+    check()
+    page.locator('[data-key="item"]').select_option("u")
+    assert "Zeiten nicht eindeutig" in page.locator("main").inner_text()
+    assert page.locator(".day").count() == 0
+    assert "18 °C" not in page.locator("main").inner_text()
     check()
     assert not errors, errors
     page.close()

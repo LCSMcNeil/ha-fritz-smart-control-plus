@@ -161,6 +161,12 @@ class Panel(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(result["limited"])
             self.assertEqual(result["setting"], "18 °C")
             raw["template"]["timer"] = unit(plan())["timer"]
+            self.assertIsNone((await self.op("template", uid="t"))["times"])
+            raw["applyType"] = [templates.TIME]
+            weekly = await self.op("template", uid="t")
+            self.assertIsNone(weekly["setting"])
+            self.assertTrue(weekly["limited"])
+            self.assertEqual(weekly["reason"], "extra")
             self.assertEqual(
                 (await self.op("template", uid="t"))["times"]["mon"], "05:30-08:00"
             )

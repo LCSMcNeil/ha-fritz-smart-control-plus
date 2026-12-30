@@ -58,8 +58,8 @@ const errors = {
     "Vorlage nicht eindeutig lesbar. Bitte direkt in der FRITZ!Box prüfen.",
 };
 const css = /*css*/ `
-:host{display:block;height:100vh;height:100dvh;min-height:0;--paper:#fff;--bg:#f1f5f6;--ink:#172e37;--muted:#526a74;--line:#dce6e8;--accent:#006c72;--selected:#e1f3f1;--warm:#f6a538;--track:#dbe8eb;--warn:#923714;color:var(--ink);background:var(--bg);font:15px/1.45 var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-:host([dark]){--paper:#1d3039;--bg:#12232b;--ink:#f2f7f8;--muted:#b0c5ce;--line:#3a525c;--accent:#78dcd4;--selected:#22494a;--track:#44606a;--warn:#ffbe8e}
+:host{color-scheme:light;display:block;height:100vh;height:100dvh;min-height:0;--paper:#fff;--bg:#f1f5f6;--ink:#172e37;--muted:#526a74;--line:#dce6e8;--accent:#006c72;--selected:#e1f3f1;--warm:#f6a538;--track:#dbe8eb;--warn:#923714;color:var(--ink);background:var(--bg);font:15px/1.45 var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+:host([dark]){color-scheme:dark;--paper:#1d3039;--bg:#12232b;--ink:#f2f7f8;--muted:#b0c5ce;--line:#3a525c;--accent:#78dcd4;--selected:#22494a;--track:#44606a;--warn:#ffbe8e}
 *{box-sizing:border-box}main{height:100%;overflow:auto;overscroll-behavior:contain;padding-bottom:calc(26px + env(safe-area-inset-bottom))}
 header,footer,.row,.tabs,.bar,.pill,.range,.choices{display:flex;align-items:center;gap:10px}
 header{background:#084c58;color:white;padding:10px max(12px,env(safe-area-inset-left));font-weight:600;letter-spacing:.2px}
@@ -67,7 +67,8 @@ header h1{font-size:19px;letter-spacing:0;margin-right:auto}header small{color:#
 .wrap{max-width:1130px;margin:auto;padding:5px max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
 h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:-.7px}h2{font-size:19px}h3{font-size:16px}small,.dim{font-size:13px;color:var(--muted)}
 button,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 13px;min-height:44px;min-width:0;cursor:pointer;max-width:100%}
-button{color:var(--accent);font-weight:600;border-color:transparent}select{font-size:16px;font-weight:600}
+button{color:var(--accent);font-weight:600;border-color:transparent}select{appearance:none;-webkit-appearance:none;font-size:16px;font-weight:600;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-size:5px 5px;background-position:right 16px center,right 11px center;background-repeat:no-repeat}
+@media(forced-colors:active){select{appearance:auto;background-image:none}}
 button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightness(.94)}
 :focus-visible{outline:3px solid #3099fa;outline-offset:1px}
 .primary{color:white;background:#006c72}.soft{background:var(--selected)}.outline{border-color:var(--line)}
@@ -92,7 +93,7 @@ footer{margin-top:16px;gap:6px}footer small{margin-right:auto}.msg{padding:12px;
 dialog{border:none;background:var(--paper);color:inherit;border-radius:20px;max-width:min(500px,94vw);width:100%;max-height:88dvh;padding:20px}dialog::backdrop{background:#001e2f80}
 .diff{display:grid;gap:4px;margin:12px 0;padding-top:10px;border-top:1px solid var(--line)}.diff strong{color:var(--accent)}
 .tag{display:inline-block;background:var(--selected);color:var(--accent);padding:5px 10px;border-radius:10px;font-weight:600;margin:5px 4px 5px 0}
-h2,.msg,.tag,.dim{overflow-wrap:anywhere}fieldset{padding:0;border:0;margin:0;min-width:0}
+h2,.msg,.tag,.dim,.diff{overflow-wrap:anywhere}fieldset{padding:0;border:0;margin:0;min-width:0}
 @media(max-width:850px){.grid{grid-template-columns:1fr}.prefs{grid-template-columns:1fr 1fr}.adapt{grid-column:1/-1}.pill{justify-content:flex-start}.range{max-width:480px}.card{padding:15px}.day{padding-block:9px}.wrap{max-width:710px}.day b{font-size:15px}}
 @media(max-width:560px){.wrap{padding:2px max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}header{padding-block:5px}.bar{margin:12px 0}.bar select,.tabs{width:100%}.bar select{flex:auto}.prefs{gap:12px;margin-bottom:12px}.pill{display:grid;grid-template-columns:1fr;gap:6px}.pill select{width:100%}.day,.scale{grid-template-columns:33px minmax(0,1fr);padding-inline:7px}.card{padding:13px}.grid{gap:12px}footer small{width:100%}footer button{flex:auto;padding-inline:8px}header small{display:none}.day small{font-size:12px}.day{padding-block:6px}.track{height:12px}dialog{padding:16px}}
 `;
@@ -122,7 +123,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.4.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.4.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -180,6 +181,10 @@ class HeatWeek extends HTMLElement {
   async load(mode) {
     this.reset();
     this.busy = true;
+    if (mode !== "item") {
+      this.uid = null;
+      this.rooms = this.templates = null;
+    }
     this.base = this.draft = this.template = null;
     this.render();
     try {
@@ -419,12 +424,20 @@ class HeatWeek extends HTMLElement {
     const t = this.template;
     const actions = t.actions || [];
     const hasSummer = actions.includes("thermostatOnOff");
+    const hasPlan = actions.includes("thermostatTimetable");
+    const hasTarget = actions.includes("thermostatTemperature");
+    const minutes = t.times
+      ? days.flatMap((day) => ranges(t.times[day]))
+          .reduce((sum, [a, b]) => sum + (b - a) * 15, 0)
+      : 0;
+    const duration = [minutes >= 60 && Math.floor(minutes / 60) + " Std.",
+      minutes % 60 && (minutes % 60) + " Min."].filter(Boolean).join(" ");
     const reasons = {
       actions:
-        hasSummer && t.times
+        hasSummer && t.times && actions.length === 2
           ? "Diese Vorlage kombiniert Wochenplan und Sommerbetrieb."
           : "Die Box meldet weitere Aktionen.",
-      extra: "Die Box meldet zusätzliche Einstellungen zum Wochenplan.",
+      extra: "Die Box meldet zusätzliche Einstellungen, die hier nicht vollständig geprüft werden können.",
       delay: "Die Vorlage enthält weitere Ausführungsbedingungen.",
       devices:
         "Die Zuordnung der Regler konnte nicht vollständig geprüft werden.",
@@ -447,14 +460,16 @@ class HeatWeek extends HTMLElement {
     return `<div class="grid"><section class="card">
     <div class="row"><h2>${esc(t.name)}</h2><span class="tag">Vorschau</span></div>
     ${t.setting ? `<div class="diff"><small>Sollwert der Vorlage</small><h2>${esc(t.setting)}</h2></div>` : ""}
-    ${t.times ? `<p class="hint"><i class="dot"></i>Komfortzeiten · übrige Zeit Eco</p>${week(t.times)}` : ""}
-    ${!t.setting && !t.times ? '<p class="hint">Keine eindeutigen Zeit- oder Temperaturangaben verfügbar.</p>' : ""}
+    ${t.times ? `<p class="hint"><i class="dot"></i>${minutes ? "Komfort " + duration + " pro Woche" : "Die ganze Woche Eco"}</p>${week(t.times)}` : ""}
+    ${hasPlan && !t.times ? '<p class="msg">Wochenplan vorhanden, Zeiten nicht eindeutig lesbar.</p>' : ""}
+    ${hasTarget && !t.setting ? '<p class="msg">Temperaturvorgabe nicht eindeutig lesbar.</p>' : ""}
+    ${!hasPlan && !hasTarget && !hasSummer && !t.setting && !t.times ? '<p class="hint">Keine eindeutigen Zeit- oder Temperaturangaben verfügbar.</p>' : ""}
     ${hasSummer ? `<div class="diff"><b>Sommerbetrieb</b><span>${esc(t.summer || "Zeitraum oder Schaltzustand unklar")}</span></div>` : ""}
     ${t.delay > 0 ? `<p>Verzögerung · ${esc(t.delay)} Sekunden</p>` : ""}
     </section><section class="card"><h2>Betroffene Regler</h2>
     ${devices || "Keine Regler gemeldet"}
     ${temperatures ? "<small>Aktuelle Komfort- und Eco-Sollwerte aus den Geräteeinstellungen.</small>" : ""}
-    ${t.times && !t.setting ? '<p class="hint">Kein fester Sollwert aus der Vorlage ablesbar.</p>' : ""}
+    ${t.times && !hasTarget && !t.setting ? '<p class="hint">Der Wochenplan legt die Zeiten fest. Komfort und Eco richten sich nach dem jeweiligen Regler.</p>' : ""}
     <hr>
     ${t.limited ? `<div class="msg" role="status"><b>Nur ansehen</b><p>${esc(reasons[t.reason] || "Einige Einstellungen sind nicht eindeutig lesbar.")} Für die vollständige Prüfung und Anwendung öffne die FRITZ!Box.</p></div>` : '<small class="hint">Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>'}
     </section></div>`;
