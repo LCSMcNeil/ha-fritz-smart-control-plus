@@ -34,8 +34,12 @@ def editable(raw, rooms):
     actions = raw["applyType"]
     check(isinstance(actions, list))
     interfaces = {k: v for k, v in t.get("interfaces", {}).items() if v != {}}
-    check(set(interfaces) <= {"thermostatInterface"})
-    h = interfaces.get("thermostatInterface", {})
+    check(
+        set(interfaces) <= {"thermostatInterface"}
+        or all(v is None or k == "thermostatInterface" for k, v in interfaces.items()),
+        "interfaces",
+    )
+    h = interfaces.get("thermostatInterface") or {}
     check(isinstance(h, dict))
     if actions == [templates.TEMP]:
         check(
@@ -60,9 +64,26 @@ def editable(raw, rooms):
     if h:
         check(
             h.get("mode")
-            in ("summerPeriod", "summerAndHolidayPeriods", "setPointTemperature")
+            in (
+                "summerPeriod",
+                "summerAndHolidayPeriods",
+                "setPointTemperature",
+                "holidayPeriods",
+                "unknown",
+                None,
+            ),
+            "mode",
         )
-        check(not h.get("holidayPeriods"))
+        # The box can return holiday parameters even with no holiday action.
+        # Neither the interface nor any of its fields is in the timer PUT.
+        holidays = h.get("holidayPeriods")
+        check(holidays is None or isinstance(holidays, dict), "periods")
+        if ON_OFF in actions:
+            check(
+                h.get("mode") in ("summerPeriod", "summerAndHolidayPeriods")
+                and isinstance(h.get("summerPeriod"), dict),
+                "summer",
+            )
     p = Plan.from_timer(t["timer"], 8, 28).fields()
     return {d: p[d] for d in DAYS}
 

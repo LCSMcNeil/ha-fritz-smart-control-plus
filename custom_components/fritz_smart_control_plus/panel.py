@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, template_editor, templates
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.5.0/panel.js"
+URL = "/fritz-smart-control-plus/0.5.1/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -124,6 +124,7 @@ def preview(cfg, uid):
                 result["times"] = {d: fields[d] for d in DAYS}
             except api.ERRORS:
                 pass
+        result["edit_reason"] = "members"
         try:
             members = t["memberUnitUids"]
             if (
@@ -132,9 +133,14 @@ def preview(cfg, uid):
                 and all(api.eligible(units[k]) for k in members)
             ):
                 labels = {k: names[k] for k in members}
+                result["edit_reason"] = "format"
                 values = template_editor.editable(raw, labels)
                 result["revision"] = template_editor.signature(raw, labels)
                 result["editable"] = values
+                result.pop("edit_reason")
+        except templates.TemplateError as exc:
+            if exc.field in {"interfaces", "mode", "periods", "summer"}:
+                result["edit_reason"] = exc.field
         except api.ERRORS:
             pass
         try:

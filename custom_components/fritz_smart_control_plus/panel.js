@@ -123,7 +123,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -499,6 +499,14 @@ class HeatWeek extends HTMLElement {
         "Die Zuordnung der Regler konnte nicht vollständig geprüft werden.",
       connection: "Die Regler konnten nicht vollständig abgefragt werden.",
     };
+    const editNotes = {
+      members: "Mindestens ein Regler ist offline oder nicht eindeutig zugeordnet.",
+      interfaces: "Die Vorlage enthält weitere Gerätefunktionen.",
+      mode: "Diese Betriebsart unterstützt der Editor noch nicht.",
+      periods: "Die Box meldet ein unbekanntes Urlaubsformat.",
+      summer: "Der Sommerbetrieb ist nicht eindeutig lesbar.",
+      format: "Die Kombination der gespeicherten Funktionen wird nicht unterstützt."
+    };
     const devices = t.rooms
       .map((room, i) => {
         const presets = t.presets?.[i];
@@ -529,7 +537,7 @@ class HeatWeek extends HTMLElement {
     ${temperatures ? "<small>Aktuelle Komfort- und Eco-Sollwerte aus den Geräteeinstellungen.</small>" : ""}
     ${t.times && !hasTarget && !t.setting ? '<p class="hint">Der Wochenplan legt die Zeiten fest. Komfort und Eco richten sich nach dem jeweiligen Regler.</p>' : ""}
     <hr>
-    ${!t.editable ? '<p class="hint">Bearbeiten nicht verfügbar. Prüfe, ob alle Regler erreichbar sind und die Vorlage einen unterstützten Zeitplan oder eine feste Temperatur enthält.</p>' : ""}
+    ${!t.editable ? `<p class="hint">${esc(editNotes[t.edit_reason] || "Keine bearbeitbare Zeit- oder Temperaturvorgabe verfügbar.")}</p>` : ""}
     ${t.limited ? `<div class="msg" role="status"><b>${t.editable ? "Anwenden in der FRITZ!Box" : "Nur ansehen"}</b><p>${esc(reasons[t.reason] || "Einige Einstellungen sind nicht eindeutig lesbar.")} Für die vollständige Prüfung und Anwendung öffne die FRITZ!Box.</p></div>` : '<small class="hint">Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>'}
     </section></div>`;
   }

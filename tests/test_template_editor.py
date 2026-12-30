@@ -156,3 +156,35 @@ class Editing(unittest.IsolatedAsyncioTestCase):
                 revision=preview["revision"],
             )
         self.assertFalse(self.writes)
+
+    async def test_inactive_holiday_settings(self):
+        h = self.raw["template"]["interfaces"]["thermostatInterface"]
+        h.update(
+            mode="summerAndHolidayPeriods",
+            holidayPeriods={
+                "periods": [],
+                "temperature": {"mode": "temperature", "celsius": 16},
+            },
+        )
+        expected = deepcopy(h)
+        ticket = await self.review()
+        await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertEqual(
+            self.raw["template"]["interfaces"]["thermostatInterface"], expected
+        )
+        self.assertEqual(set(self.writes[0]), {"timer"})
+        self.assertTrue((await self.op("template"))["limited"])
+
+    async def test_holiday_action_stays_blocked(self):
+        self.raw["applyType"].append("thermostatHoliday")
+        self.assertNotIn("editable", await self.op("template"))
+        self.assertFalse(self.writes)
+
+    async def test_inactive_mode(self):
+        self.raw["applyType"] = [templates.TIME]
+        self.raw["template"]["interfaces"] = {
+            "thermostatInterface": {"mode": "unknown"}
+        }
+        ticket = await self.review()
+        await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertEqual(set(self.writes[0]), {"timer"})
