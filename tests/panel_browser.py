@@ -12,6 +12,11 @@ script = (
 mock = """
 const panel=document.querySelector("fritz-heat-week");
 window.writes=0;
+window.plugWrites=0;
+const outlet={reason:"",revision:"r",active:true,timer:{timerMode:"disabled"},
+ measurements:{power:0.625,energy:12.58,voltage:231.5,current:0.003},temperature:20.5,
+ automatic:{enabled:true,type:"standby",watts:2.5,seconds:60},
+ history:{hour:{interval:10,values:[0,1.3,1.8,null,1.6,1.2,0.625]},day:{interval:900,values:[0.02,0.03,0.06]}}};
 const two="05:30-07:00, 17:00-21:30";
 const plan={mon:two,tue:"-",wed:two,thu:two,fri:"06:00-08:15",sat:"08:00-11:00, 16:00-22:30",sun:"08:00-11:00",reduced:18,comfort:21.5,adaptive:false};
 let next, picked = [];
@@ -24,6 +29,15 @@ const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
  case "routers":return {one:"Demo"};
+ case "plugs":return {one:"Demo <A>",two:"UngewöhnlichLangerName".repeat(4)};
+ case "plug_read":return structuredClone(m.uid==="one"?outlet:{...outlet,reason:"locked"});
+ case "plug_review":{
+   if(m.uid!=="one"||m.name!=="Demo <A>"||m.revision!=="r")throw Error();
+   next=structuredClone(m.draft);
+   const k=Object.keys(next)[0];
+   return {ticket:"socket",before:{[k]:outlet[k]},after:next};
+ }
+ case "plug_commit":if(m.ticket!=="socket"||m.confirm!==true||m.draft)throw Error();plugWrites++;Object.assign(outlet,next);return structuredClone(outlet);
  case "rooms":return {a:"Badezimmer",b:"Ein langer Name zum Prüfen der Zeilenumbrüche"};
  case "window_read":return m.uid==="b"?{...statusOf([0]),reason:"offline"}:statusOf(picked);
  case "window_review":if(m.uid!=="a"||m.revision!=="test"||m.draft.mode!==summary(m.draft.selected).mode)throw Error();next=m.draft.selected;return {ticket:"contacts",before:summary(picked),after:summary(next)};
@@ -181,6 +195,52 @@ def test(browser, width, height):
     assert "18 °C" not in page.locator("main").inner_text()
     check()
     assert page.evaluate("activated") == 1
+    click("plugs")
+    assert "0,625 W" in page.locator(".meters").inner_text()
+    assert page.locator(".powerPlot rect").count() == 6
+    assert "Demo <A>" in page.locator(".plugs h2").first.inner_text()
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/plug-{width}.png")
+    check()
+    page.locator('[data-key="periodPlug"]').select_option("day")
+    assert page.locator(".powerPlot rect").count() == 3
+    click("switchPlug")
+    assert "Jetzt ausschalten" in page.locator("dialog").inner_text()
+    click("cancel")
+    assert page.evaluate("plugWrites") == 0
+    click("switchPlug")
+    click("commit")
+    assert page.evaluate("plugWrites") == 1
+    assert "Einschalten" in page.locator(".plugs").inner_text()
+    page.locator('[data-key="timerMode"]').select_option("weekly")
+    click("addEvent")
+    click("addEvent")
+    page.locator('[data-key="weekday-1"]').select_option("2")
+    page.locator('[data-key="at-1"]').fill("21:17")
+    page.locator('[data-key="at-1"]').blur()
+    assert page.locator('[data-a="switchPlug"]').is_disabled()
+    check()
+    click("review")
+    assert "Mittwoch · 21:17 · Aus" in page.locator("dialog").inner_text()
+    click("commit")
+    assert page.evaluate("plugWrites") == 2
+    click("removeEvent-0")
+    click("discardPlug")
+    assert page.locator(".event").count() == 2
+    page.locator('[data-key="timerMode"]').select_option("countdown")
+    page.locator('[data-key="minutes"]').fill("15")
+    page.locator('[data-key="minutes"]').blur()
+    click("review")
+    assert "15 Min." in page.locator("dialog").inner_text()
+    click("commit")
+    assert page.evaluate("plugWrites") == 3
+    page.locator('[data-key="item"]').select_option("two")
+    assert page.locator('[data-a="switchPlug"]').count() == 0
+    assert page.locator('[data-key="timerMode"]').count() == 0
+    check()
+    click("plan")
+    assert page.locator(".day").count() == 7
+    check()
     assert not errors, errors
     page.close()
 

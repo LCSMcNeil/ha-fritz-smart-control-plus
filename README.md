@@ -1,8 +1,8 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.6.0 · Testversion für Home Assistant ab 2025.10**
+**0.7.0 · Testversion für Home Assistant ab 2025.10**
 
-Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
+Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
 ## Heizpläne in der Seitenleiste
 
@@ -17,6 +17,17 @@ Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren
 7. **Vorlage aktivieren** prüft die gespeicherte Fassung und alle betroffenen Einzelregler. Erst **Jetzt aktivieren** ruft die Vorlage in der Box auf. Prüfe Zeiten, Regler und bei kombinierten Vorlagen auch die Sommerperiode. Nach dem Aufruf vergleicht die Integration den Stand in der Box. Das bestätigt keine physische Ventilstellung. Bei fehlender Bestätigung zuerst den Stand prüfen.
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
+
+## Steckdosen ab 0.7.0
+
+Öffne **Heizpläne → Steckdosen**. Die Auswahl zeigt einzeln verwaltete FRITZ!-Steckdosen der Box. Das Panel legt keine zusätzlichen Schalter oder Automationen an. Es lädt Details für die ausgewählte Steckdose beim Öffnen, Aktualisieren und Prüfen. Der Abruf kann DECT-Funkverkehr auslösen. Es gibt keine laufende Hintergrundabfrage für Steckdosen.
+
+- **Messwerte und Verlauf** zeigen die Angaben der Box. Die Uhrzeit bezeichnet den Abruf. Die Balken laufen von älteren zu neueren Werten. Die Stundenansicht zeigt Leistung in W, längere Zeiträume zeigen Energie je Intervall in kWh. Lücken stehen für fehlende Werte. Abhängig vom Gerät sind weniger Zeiträume verfügbar. Die Abschaltautomatik bei Standby oder Überlast ist nur lesbar.
+- **Ein- oder Ausschalten** öffnet eine Vorschau. Erst die Bestätigung sendet einen einzelnen Schaltbefehl. Beim Ausschalten verlieren angeschlossene Geräte sofort den Strom.
+- **Wochenplan** enthält Schaltpunkte in Ortszeit der Box. Füge pro Zeitraum einen Ein- und einen Ausschaltpunkt hinzu. Bei Zeiten über Mitternacht den Folgetag wählen. Die Vorschau sortiert alle Punkte. Sie müssen sich auch über die Wochengrenze abwechseln.
+- **Countdown** ist eine wiederkehrende Regel. Beispielsweise schaltet die Box nach jedem Einschalten nach 30 Minuten wieder aus. **Keine Zeitschaltung** deaktiviert den Timer. Speichern ersetzt die bisherige Zeitschaltung und kann den Schaltzustand sofort ändern. Andere oder unvollständig erkannte Zeitpläne lassen sich im Panel nicht ersetzen.
+
+Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszustand und den aktuellen Stand. Bei einer Abweichung die Daten neu laden. Nach dem Schreiben wird der Stand in der Box erneut gelesen. Bei unklarer Rückmeldung zuerst am Gerät und in der FRITZ!Box prüfen. Es gibt keinen automatischen zweiten Schreibversuch. Die Tests für die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) nutzen simulierte Steckdosen. Die Bestätigung an realen Geräten steht noch aus.
 
 ## Fensterzuordnung ab 0.6.0
 
@@ -105,7 +116,10 @@ Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert 
 | Boost | boost.enabled und boost.endTime | Bestätigter Start mit Endzeit |
 | Heizvorlagen | configuration/templates und overview/templates | Anzeigen, Zeiten oder feste Temperatur speichern, separat anwenden |
 | Ventilwerte | Lokaler Supportexport | Lesen |
-| Urlaubs- und Sommerzeiten, Fenstermodus | thermostatInterface | Nur als Schutzprüfung |
+| Urlaub und Sommerbetrieb am Einzelregler | thermostatInterface | Schutzprüfung |
+| Fenstererkennung | windowOpenMode | Zuordnung lesen und bestätigt ersetzen |
+| Steckdosen | onOffInterface und timer | Schalten und Zeitschaltung getrennt bestätigen |
+| Verbrauch und Abschaltautomatik | multimeterInterface, statistics und onOffInterface | Lesen |
 
 Ab Home Assistant 2026.3 liegt das lokale Integrationssymbol im Ordner `brand`. Ältere Versionen zeigen eventuell ein Standardsymbol.
 

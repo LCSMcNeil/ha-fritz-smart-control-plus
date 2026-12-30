@@ -1,0 +1,304 @@
+"""Simulated outlets only. No router, credentials or hardware."""
+
+import asyncio
+import unittest
+from contextlib import nullcontext
+from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from homeassistant.config_entries import ConfigEntryState
+
+from custom_components.fritz_smart_control_plus import api, panel, plugs
+
+
+class Plugs(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        entry = SimpleNamespace(
+            entry_id="demo",
+            state=ConfigEntryState.LOADED,
+            runtime_data=asyncio.Lock(),
+            modified_at=1,
+            data={},
+        )
+        self.hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_entries=lambda _: [entry]),
+            data={panel.PENDING: {}},
+            async_add_executor_job=asyncio.to_thread,
+        )
+        self.row = {
+            "UID": "test 1",
+            "name": "Demo",
+            "unitType": "avmPlugSocket",
+            "isGroupUnit": False,
+            "groupUid": "",
+            "isConnected": True,
+        }
+        self.rows = [
+            self.row,
+            dict(self.row, UID="b", name="Other", unitType="avmThermostat"),
+            dict(self.row, UID="g", name="Group", isGroupUnit=True),
+        ]
+        self.relay = {
+            "state": "valid",
+            "active": False,
+            "outletState": "valid",
+            "lockedDeviceApiEnabled": False,
+            "standbyAutoTurnOff": {
+                "enabled": True,
+                "powerThreshold": 250,
+                "duration": 30,
+            },
+        }
+        self.meter = {
+            "state": "valid",
+            "power": 875,
+            "voltage": 230500,
+            "current": 4,
+            "energy": 1234,
+        }
+        self.unit = dict(
+            self.row,
+            interfaces={
+                "onOffInterface": self.relay,
+                "multimeterInterface": self.meter,
+                "temperatureInterface": {"state": "valid", "celsius": 19.5},
+            },
+            timer=dict(timerMode="disabled", **deepcopy(plugs.EMPTY)),
+            statistics={
+                "powers": [
+                    {
+                        "period": "hour",
+                        "statisticsState": "valid",
+                        "interval": 10,
+                        "values": [1100, -1, None, 0],
+                    }
+                ],
+                "energies": [
+                    {
+                        "period": "week",
+                        "statisticsState": "valid",
+                        "interval": 21600,
+                        "values": [2345, 3456],
+                    }
+                ],
+            },
+        )
+        self.writes = []
+        self.effect = "normal"
+        self.reads = 0
+        self.enterContext(
+            patch.object(api, "session", return_value=nullcontext(self.box))
+        )
+
+    def box(self, path, body=None):
+        if path == "overview/units":
+            self.assertIsNone(body)
+            return deepcopy(self.rows)
+        self.assertEqual(path, "configuration/units/test%201")
+        if body is None:
+            self.reads += 1
+            return deepcopy(self.unit)
+        self.writes.append(deepcopy(body))
+        if self.effect == "timeout":
+            raise TimeoutError
+        if self.effect == "ignore":
+            return
+        if "timer" in body:
+            self.unit["timer"] = body["timer"]
+        else:
+            self.relay.update(body["interfaces"]["onOffInterface"])
+
+    async def op(self, op, **kw):
+        return await panel.handle(
+            self.hass,
+            "tester",
+            dict(entry="demo", uid="test 1", name="Demo", op=op, **kw),
+        )
+
+    async def review(self, **draft):
+        initial = await self.op("plug_read")
+        return await self.op("plug_review", revision=initial["revision"], draft=draft)
+
+    async def commit(self, result, **extra):
+        return await self.op(
+            "plug_commit", ticket=result["ticket"], confirm=True, **extra
+        )
+
+    async def test_list_and_offline(self):
+        self.assertEqual(await self.op("plugs"), {"test 1": "Demo"})
+        self.row["isConnected"] = False
+        self.assertEqual((await self.op("plug_read"))["reason"], "offline")
+        self.assertEqual(self.reads, 0)
+
+    async def test_units_history_and_standby(self):
+        result = await self.op("plug_read")
+        self.assertEqual(
+            result["measurements"],
+            {"power": 0.875, "voltage": 230.5, "current": 0.004, "energy": 1.234},
+        )
+        self.assertEqual(result["temperature"], 19.5)
+        self.assertEqual(result["history"]["hour"]["values"], [0, None, None, 1.1])
+        self.assertEqual(result["history"]["week"]["values"], [3.456, 2.345])
+        self.assertEqual(
+            result["automatic"],
+            {"enabled": True, "type": "standby", "watts": 2.5, "seconds": 30},
+        )
+        self.relay["autoTurnOff"] = {
+            "enabled": True,
+            "type": "overload",
+            "powerThreshold": 12345,
+            "duration": 60,
+        }
+        self.assertEqual((await self.op("plug_read"))["automatic"]["watts"], 123.45)
+        self.meter["state"] = "invalid"
+        self.unit["statistics"]["powers"][0]["statisticsState"] = "invalid"
+        result = await self.op("plug_read")
+        self.assertEqual(result["measurements"], {})
+        self.assertNotIn("hour", result["history"])
+
+    async def test_confirm_single_target(self):
+        r = await self.review(active=True)
+        self.assertEqual(r["before"], {"active": False})
+        self.assertEqual(r["after"], {"active": True})
+        self.assertFalse(self.writes)
+        self.meter["power"] = 2000
+        saved = await self.commit(r, draft={"active": False})
+        self.assertIs(saved["active"], True)
+        with self.assertRaises(api.Problem):
+            await self.commit(r)
+        self.assertEqual(
+            self.writes, [{"interfaces": {"onOffInterface": {"active": True}}}]
+        )
+
+    async def test_timers(self):
+        weekly = {
+            "timerMode": "weekly",
+            "weekly": [{"time": 10079, "onOff": False}, {"time": 1, "onOff": True}],
+        }
+        countdown = {
+            "timerMode": "countdown",
+            "countdown": {"mode": "turnOff", "time": 35},
+        }
+        for t in (weekly, countdown, {"timerMode": "disabled"}):
+            r = await self.review(timer=t)
+            saved = await self.commit(r)
+            self.assertEqual(self.writes[-1], {"timer": saved["timer"]})
+            self.assertEqual(saved["timer"], r["after"]["timer"])
+        self.assertEqual(self.writes[0]["timer"]["weekly"][0]["time"], 1)
+        self.assertEqual(len(self.writes), 3)
+
+    async def test_unknown_schedule_is_preserved(self):
+        for t in (
+            {"timerMode": "astronomic"},
+            {"timerMode": "disabled", "random": {"future": 1}},
+            {
+                "timerMode": "disabled",
+                "astronomic": {"sunrise": {"enabled": 0}, "sunset": {"enabled": False}},
+            },
+            None,
+        ):
+            self.unit["timer"] = t
+            self.assertIsNone((await self.op("plug_read"))["timer"])
+            with self.assertRaises(api.Problem):
+                await self.review(timer={"timerMode": "disabled"})
+        self.assertFalse(self.writes)
+
+    async def test_bad_requests(self):
+        invalid = [
+            {},
+            {"active": 1},
+            {"active": False},
+            {"active": True, "timer": {}},
+            {"timer": {"timerMode": "disabled"}},
+            {"timer": {"timerMode": "daily"}},
+            {"timer": {"timerMode": "disabled", "weekly": []}},
+        ]
+        for minute in (True, 0, 60001, 1.5):
+            invalid.append(
+                {
+                    "timer": {
+                        "timerMode": "countdown",
+                        "countdown": {"mode": "turnOn", "time": minute},
+                    }
+                }
+            )
+        for event in (
+            {"time": 1, "onOff": False},
+            {"time": 2, "onOff": True},
+            {"time": 10080, "onOff": False},
+            {"time": 2, "onOff": 0},
+            {"time": 2, "onOff": False, "level": 1},
+        ):
+            invalid.append(
+                {
+                    "timer": {
+                        "timerMode": "weekly",
+                        "weekly": [{"time": 1, "onOff": True}, event],
+                    }
+                }
+            )
+        for d in invalid:
+            with self.assertRaises(api.Problem):
+                await self.review(**d)
+        self.assertFalse(self.writes)
+
+    async def test_guards(self):
+        for change in (
+            {"lockedDeviceApiEnabled": True},
+            {"lockedDeviceApiEnabled": None},
+            {"state": "pending"},
+            {"outletState": "overcurrent"},
+            {"outletState": "relayStuck"},
+            {"active": 0},
+        ):
+            with patch.dict(self.relay, change), self.assertRaises(api.Problem):
+                await self.review(active=True)
+        for change in (
+            {"groupUid": "g"},
+            {"unitType": "other"},
+            {"name": "Changed"},
+            {"UID": "new"},
+        ):
+            with patch.dict(self.unit, change), self.assertRaises(api.Problem):
+                await self.op("plug_read")
+        self.rows.append(dict(self.row, name=" DEMO ", UID="new"))
+        with self.assertRaises(api.Problem):
+            await self.review(active=True)
+        self.assertFalse(self.writes)
+
+    async def test_overview_conflict(self):
+        for state in (
+            {"isLockedDeviceApi": True},
+            {"active": True},
+            {"state": "invalid"},
+        ):
+            self.row["interfaces"] = {"onOffInterface": state}
+            with self.assertRaises(api.Problem):
+                await self.review(active=True)
+        self.assertFalse(self.writes)
+
+    async def test_race(self):
+        for obj, change in (
+            (self.relay, {"active": True}),
+            (self.unit, {"timer": {}}),
+            (self.row, {"isConnected": False}),
+            (self.relay, {"lockedDeviceApiEnabled": True}),
+        ):
+            r = await self.review(active=True)
+            with patch.dict(obj, change), self.assertRaises(api.Problem):
+                await self.commit(r)
+        self.assertFalse(self.writes)
+
+    async def test_no_retry(self):
+        for i, self.effect in enumerate(("timeout", "ignore"), 1):
+            with self.assertRaisesRegex(api.Problem, "verification"):
+                await self.commit(await self.review(active=True))
+            self.assertEqual(len(self.writes), i)
+
+    async def test_wrong_ticket_type_or_confirmation(self):
+        for op, confirm in (("window_commit", True), ("plug_commit", False)):
+            r = await self.review(active=True)
+            with self.assertRaises(api.Problem):
+                await self.op(op, ticket=r["ticket"], confirm=confirm)
+        self.assertFalse(self.writes)

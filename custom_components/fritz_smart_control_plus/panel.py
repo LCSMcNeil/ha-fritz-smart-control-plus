@@ -11,10 +11,10 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 
-from . import DOMAIN, api, template_editor, templates, windows
+from . import DOMAIN, api, plugs, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.6.0/panel.js"
+URL = "/fritz-smart-control-plus/0.7.0/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -304,13 +304,21 @@ async def handle(hass, user, msg):
             raise api.Problem("changed")
         cfg = entry.data
         run = hass.async_add_executor_job
+        if op == "plugs":
+            return await run(plugs.catalog, cfg)
         if op == "rooms":
             return await run(api.devices, cfg)
         if op == "templates":
             return await run(templates.catalog, cfg)
         if op == "template":
             return await run(preview, cfg, msg["uid"])
-        if op in ("commit", "template_commit", "activate_commit", "window_commit"):
+        if op in (
+            "commit",
+            "template_commit",
+            "activate_commit",
+            "window_commit",
+            "plug_commit",
+        ):
             record = pending.pop(key, None)
             if not record or msg.get("confirm") is not True:
                 raise api.Problem("changed")
@@ -323,6 +331,8 @@ async def handle(hass, user, msg):
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "plug_commit":
+                return await run(plugs.save, cfg, uid, name, old, new)
             if op == "window_commit":
                 return await run(windows.save, cfg, uid, name, old, new)
             if op == "activate_commit":
@@ -334,15 +344,27 @@ async def handle(hass, user, msg):
             return saved.fields()
         uid, name = msg["uid"], msg["name"]
         templates.valid_id(uid)
+        if op == "plug_read":
+            return await run(plugs.inspect, cfg, uid, name)
         if op == "window_read":
             return await run(windows.inspect, cfg, uid, name)
         if op == "read":
             return (await run(api.transact, cfg, uid, name)).fields()
-        if op not in ("review", "template_review", "activate_review", "window_review"):
+        if op not in (
+            "review",
+            "template_review",
+            "activate_review",
+            "window_review",
+            "plug_review",
+        ):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        if op == "window_review":
+        if op == "plug_review":
+            old, new = await run(
+                plugs.prepare, cfg, uid, name, msg["revision"], msg["draft"]
+            )
+        elif op == "window_review":
             old, new = await run(
                 windows.prepare, cfg, uid, name, msg["revision"], msg["draft"]
             )
@@ -375,6 +397,8 @@ async def handle(hass, user, msg):
         )
         if op == "activate_review":
             return {"ticket": token, "activation": summary}
+        if op == "plug_review":
+            return {"ticket": token, "before": old["before"], "after": new}
         if op == "window_review":
             return {"ticket": token, "before": old.summary(), "after": new.summary()}
         if op == "template_review":
@@ -396,6 +420,10 @@ async def handle(hass, user, msg):
                 "commit",
                 "template_review",
                 "template_commit",
+                "plugs",
+                "plug_read",
+                "plug_review",
+                "plug_commit",
                 "window_read",
                 "window_review",
                 "window_commit",
@@ -430,7 +458,7 @@ async def command(hass, connection, msg):
         ):
             reason = "connection"
         connection.send_error(
-            msg["id"], reason, "Heizplan konnte nicht verarbeitet werden."
+            msg["id"], reason, "Anfrage konnte nicht verarbeitet werden."
         )
     else:
         connection.send_result(msg["id"], result)

@@ -1,5 +1,12 @@
 # FRITZ!Smart Control Plus
 
+## 0.7.0 · Prüfversion
+
+- Unter **Heizpläne → Steckdosen** stehen Schaltzustand, Verbrauch, Messwerte, Verlauf und Informationen zur Abschaltautomatik. Details werden auf Abruf geladen.
+- Manuelles Schalten, Wochenzeiten und Countdown verwenden getrennte Vorschauen mit Bestätigung und anschließender Prüfung in der Box.
+- Gesperrte, mehrdeutige und nicht erreichbare Geräte erhalten keine Schreibbefehle. Unbekannte Zeitschaltungen bleiben erhalten.
+- Automatisierte Tests verwenden simulierte Geräte. Die Bestätigung des Schreibwegs an einer echten Steckdose steht aus.
+
 ## 0.6.0 · Prüfversion
 
 - Unter **Heizpläne → Fenster** zeigt jeder Einzelregler seine aktuelle Fenstererkennung. Die Auswahl der externen Kontakte kommt von der FRITZ!Box.
