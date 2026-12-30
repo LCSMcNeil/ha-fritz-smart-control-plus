@@ -52,15 +52,27 @@ class Editing(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(body["UID"], "test 1")
                 self.writes.append(body["template"])
                 if not self.ignore:
-                    self.raw["template"].update(deepcopy(body["template"]))
-                if (
-                    body["template"]
-                    .get("interfaces", {})
-                    .get("thermostatInterface", {})
-                    .get("mode")
-                    == "summerPeriod"
-                ):
-                    self.raw["applyType"] = ["thermostatOnOff", templates.TIME]
+                    submitted = deepcopy(body["template"])
+                    settings = submitted.get("interfaces", {}).get(
+                        "thermostatInterface", {}
+                    )
+                    actions = []
+                    if settings.get("mode") == "summerPeriod":
+                        actions.append("thermostatOnOff")
+                        h = (
+                            self.raw["template"]
+                            .setdefault("interfaces", {})
+                            .setdefault("thermostatInterface", {})
+                        )
+                        h.setdefault("mode", "summerPeriod")
+                        h["summerPeriod"] = settings["summerPeriod"]
+                    elif settings:
+                        actions.append(templates.TEMP)
+                        self.raw["template"]["interfaces"] = submitted["interfaces"]
+                    if "timer" in submitted:
+                        actions.append(templates.TIME)
+                        self.raw["template"]["timer"] = submitted["timer"]
+                    self.raw["applyType"] = actions
             return deepcopy(self.raw)
 
         self.enterContext(patch.object(api, "session", return_value=nullcontext(call)))
@@ -81,7 +93,7 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.op("template"))["limited"])
         ticket = await self.review()
         await self.op("template_commit", ticket=ticket, confirm=True)
-        self.assertEqual(set(self.writes[0]), {"timer"})
+        self.assertEqual(set(self.writes[0]), {"interfaces", "timer"})
         self.assertEqual(self.raw["template"]["interfaces"], old)
         self.assertEqual(
             (await self.op("template"))["times"]["mon"], "06:00-07:00, 16:00-18:00"
@@ -194,7 +206,7 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.raw["template"]["interfaces"]["thermostatInterface"], expected
         )
-        self.assertEqual(set(self.writes[0]), {"timer"})
+        self.assertEqual(set(self.writes[0]), {"interfaces", "timer"})
         self.assertTrue((await self.op("template"))["limited"])
 
     async def test_holiday_action_stays_blocked(self):
@@ -267,7 +279,7 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         self.raw["template"].pop("interfaces")
         ticket = await self.review(summerStart="29.02.", summerEnd="30.09.")
         await self.op("template_commit", ticket=ticket, confirm=True)
-        self.assertEqual(set(self.writes[0]), {"interfaces"})
+        self.assertEqual(set(self.writes[0]), {"interfaces", "timer"})
         self.assertEqual((await self.op("template"))["summer"], "29.02. bis 30.09.")
         self.assertEqual(self.activations, 0)
 
@@ -285,3 +297,20 @@ class Editing(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(api.Problem):
                 await self.review(summerStart=start, summerEnd=end)
         self.assertFalse(self.writes)
+
+    async def test_preserve_enabled_summer_on_week_change(self):
+        h = self.raw["template"]["interfaces"]["thermostatInterface"]
+        h["summerPeriod"] = {
+            "enabled": True,
+            "startTime": 120 * 1440,
+            "endTime": 229 * 1440,
+        }
+        original = deepcopy(h["summerPeriod"])
+        ticket = await self.review()
+        await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertEqual(
+            self.writes[0]["interfaces"]["thermostatInterface"]["summerPeriod"],
+            original,
+        )
+        self.assertEqual(self.raw["applyType"], ["thermostatOnOff", templates.TIME])
+        self.assertEqual(self.activations, 0)

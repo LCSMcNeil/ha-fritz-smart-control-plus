@@ -137,7 +137,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.3</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");

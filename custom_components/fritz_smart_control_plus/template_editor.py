@@ -80,9 +80,7 @@ def editable(raw, rooms):
         actions == [templates.TIME]
         or (len(actions) == 2 and set(actions) == {templates.TIME, ON_OFF})
     )
-    # A weekly edit targets the timer only. The companion payload is
-    # read-only, included in the revision and compared in full after PUT.
-    # This never grants permission to apply a mixed template.
+    # Only the actions listed by the box may be reconstructed on PUT.
     if h:
         check(
             h.get("mode")
@@ -97,7 +95,7 @@ def editable(raw, rooms):
             "mode",
         )
         # The box can return holiday parameters even with no holiday action.
-        # Neither the interface nor any of its fields is in the timer PUT.
+        # Never submit holiday settings for an inactive holiday action.
         holidays = h.get("holidayPeriods")
         check(holidays is None or isinstance(holidays, dict), "periods")
         if ON_OFF in actions:
@@ -166,18 +164,22 @@ def save(cfg, uid, base, change):
             )
             patch = {"interfaces": t["interfaces"]}
         else:
-            patch = {}
-            if any(fields[k] != draft[k] for k in DAYS):
-                t["timer"]["weekly"] = Plan.parse(
-                    dict(draft, reduced=8, comfort=28)
-                ).events()
-                patch["timer"] = {"timerMode": "weekly", "weekly": t["timer"]["weekly"]}
-            if any(fields[k] != draft[k] for k in ("summerStart", "summerEnd")):
-                summer = summer_patch(draft)
+            # The box derives applyType from the submitted sections. Omitting
+            # one of them can silently remove that action from the template.
+            t["timer"]["weekly"] = Plan.parse(
+                dict(draft, reduced=8, comfort=28)
+            ).events()
+            patch = {"timer": {"timerMode": "weekly", "weekly": t["timer"]["weekly"]}}
+            changed = any(fields[k] != draft[k] for k in ("summerStart", "summerEnd"))
+            if changed or ON_OFF in expected["applyType"]:
+                summer = (
+                    summer_patch(draft) if draft["summerStart"] else {"enabled": False}
+                )
                 h = t.setdefault("interfaces", {}).setdefault("thermostatInterface", {})
                 if not isinstance(h, dict):
                     raise api.Problem("invalid")
-                h["summerPeriod"] = summer
+                if changed:
+                    h["summerPeriod"] = summer
                 if ON_OFF not in expected["applyType"]:
                     expected["applyType"] = [ON_OFF, templates.TIME]
                     h["mode"] = "summerPeriod"
