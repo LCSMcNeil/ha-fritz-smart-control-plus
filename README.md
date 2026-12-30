@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.4.2 · Testversion für Home Assistant ab 2025.10**
+**0.5.0 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -11,7 +11,9 @@ Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren
 1. Regler wählen. Orange Balken zeigen Komfortzeiten in der Ortszeit der Box. Alle Lücken sind Eco. Wähle einen Tag, um Zeiten in Viertelstunden einzustellen. Mit **24:00** endet ein Zeitfenster um Mitternacht.
 2. **Tag kopieren** ersetzt im Entwurf die Zeiten aller ausgewählten Tage. Eco, Komfort und der optionale adaptive Heizbeginn gelten für den ganzen Wochenplan.
 3. **Änderungen prüfen** liest den Ausgangsstand nochmals ein. Erst **Jetzt speichern** schreibt den geprüften Entwurf. Nach fünf Minuten verfällt die Bestätigung. Neue Prüfungen desselben Benutzers für dieselbe Box ersetzen die vorherige Vorschau. Bei Konflikten neu laden und vergleichen.
-4. **Vorlagen** ist eine reine Vorschau. Die Vorschau zeigt nur Werte zu den von der Box gemeldeten Aktionen. Bei einem Wochenplan stehen die gesamte Komfortdauer der Woche und die einzelnen Zeitfenster getrennt vom Sommerbetrieb. Die aktuellen Temperaturvorgaben der Regler sind als solche gekennzeichnet. Bei unvollständigen oder kombinierten Vorlagen verweist die Ansicht auf die FRITZ!Box. Der separate Dialog prüft die Vorlage vor jeder Anwendung weiterhin streng.
+4. **Vorlagen** zeigt gespeicherte Zeitfenster und die Komfortdauer pro Woche. Die Temperaturen an den Reglern sind separat gekennzeichnet.
+5. **Zeiten bearbeiten** öffnet die Wochenansicht mit Mehrfachauswahl beim Kopieren. Bei einer reinen Festtemperaturvorlage gibt es stattdessen **Temperatur bearbeiten**. Vor dem Speichern zeigt die Integration die betroffenen Regler und alle Unterschiede. **Vorlage speichern** aktualisiert nur die Vorlage. Bereits bestehende Verknüpfungen können sie später auslösen.
+6. Bei kombinierten Wochenvorlagen mit zusätzlicher Schaltfunktion kann der Editor nur den Timer ändern. Eine Freigabe zum Anwenden folgt daraus nicht. Die Integration liest die Vorlage erneut, prüft die Revision einschließlich der Nebenfunktionen und vergleicht nach dem Speichern die komplette Antwort. Wenn die Prüfung fehlschlägt, den Stand in der FRITZ!Box kontrollieren. Es gibt keinen automatischen zweiten Schreibversuch.
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
 
@@ -78,7 +80,7 @@ Unter **Konfigurieren → Heizvorlagen** eine Vorlage der FRITZ!Box auswählen o
 
 - **Nur speichern** erstellt oder ersetzt eine Festtemperaturvorlage. Die Integration liest das Ergebnis zurück. Bereits vorhandene Verknüpfungen in der Box können die geänderte Vorlage künftig auslösen.
 - **Jetzt anwenden** löst die ausgewählte Vorlage nach Bestätigung einmalig aus. Wochenvorlagen ersetzen die Wochenpläne der angezeigten Regler. Die Antwort der Box bestätigt die Annahme des Befehls. Die tatsächliche Umsetzung am Heizkörper separat prüfen.
-- Bestehende reine Wochen-, Komfort- und Eco-Vorlagen lassen sich ansehen und anwenden. Bearbeiten ist für Festtemperaturen verfügbar. Szenarien, gemischte Aktionen, verzögerte Vorlagen und Gruppen sind ausgeschlossen.
+- Bestehende reine Wochen-, Komfort- und Eco-Vorlagen lassen sich ansehen und anwenden. Im bisherigen Dialog ist die Bearbeitung auf Festtemperaturen beschränkt. Szenarien, gemischte Aktionen, verzögerte Vorlagen und Gruppen sind ausgeschlossen.
 - Ohne Haken kehrt die Bestätigung zur Vorschau oder zum Entwurf zurück. Schließen verwirft den Entwurf. Keine automatischen Auslösungen durch diese Integration.
 
 Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert die Prüfung leere Schnittstellenobjekte und meldet bei unbekannten Formaten die Prüfstelle. Die Kompatibilität der Detailansicht mit realen Vorlagen wird noch geprüft. Vor dem ersten Anwenden Geräte und Zeiten mit der Box abgleichen.
@@ -90,7 +92,7 @@ Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert 
 | Wochenplan, Komfort, Eco, adaptiver Heizbeginn | configuration/units | Lesen und bestätigt schreiben |
 | Sensorquelle und manueller Offset | temperatureOffset | Lesen |
 | Boost | boost.enabled und boost.endTime | Bestätigter Start mit Endzeit |
-| Heizvorlagen | configuration/templates und overview/templates | Anzeigen, feste Temperatur speichern, separat anwenden |
+| Heizvorlagen | configuration/templates und overview/templates | Anzeigen, Zeiten oder feste Temperatur speichern, separat anwenden |
 | Ventilwerte | Lokaler Supportexport | Lesen |
 | Urlaubs- und Sommerzeiten, Fenstermodus | thermostatInterface | Nur als Schutzprüfung |
 

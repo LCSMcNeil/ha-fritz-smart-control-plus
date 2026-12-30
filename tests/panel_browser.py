@@ -15,6 +15,8 @@ window.writes=0;
 const two="05:30-07:00, 17:00-21:30";
 const plan={mon:two,tue:"-",wed:two,thu:two,fri:"06:00-08:15",sat:"08:00-11:00, 16:00-22:30",sun:"08:00-11:00",reduced:18,comfort:21.5,adaptive:false};
 let next;
+window.stored=0;
+const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
  case "routers":return {one:"Demo"};
@@ -23,7 +25,9 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
  case "templates":return {t:"Freier Tag",p:"Festtemperatur",u:"Unvollständig"};
- case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C"}),rooms:["Beispiel A","<b>Text</b>"]};
+ case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,editable:weekly,revision:"v1",limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C",editable:{temperature:18},revision:"v2"}),rooms:["Beispiel A","<b>Text</b>"]};
+ case "template_review":if(!m.revision || m.name!==(m.uid==="t"?"Freier Tag":"Festtemperatur"))throw Error();return {ticket:"storage",before:m.base,after:m.draft};
+ case "template_commit":if(m.ticket!=="storage"||!m.confirm)throw Error();stored++;return {verified:true};
  default:throw Error()
  }
 }};
@@ -81,16 +85,39 @@ def test(browser, width, height):
     click("templates")
     check()
     assert page.get_by_text("<b>Text</b>", exact=True).count() == 1
-    assert "Nur ansehen" in page.locator('[role="status"]').inner_text()
+    assert "Anwenden in der FRITZ!Box" in page.locator('[role="status"]').inner_text()
     assert "01.05. bis 31.08." in page.locator("main").inner_text()
     assert "Komfort 21 °C" in page.locator("main").inner_text()
     assert "32 Std. 45 Min." in page.locator("main").inner_text()
     assert "applyType" not in page.locator("main").inner_text()
     assert page.locator(".day").count() == 7
+    click("editTemplate")
+    assert page.locator('[data-key="comfort"]').count() == 0
+    page.locator('[data-key="period-0-1"]').select_option("25")
+    click("copy")
+    click("toggle-1")
+    click("transfer")
+    click("review")
+    assert "Dienstag" in page.locator("dialog").inner_text()
+    assert "nicht angewendet" in page.locator("dialog").inner_text()
+    click("cancel")
+    assert page.evaluate("stored") == 0
+    click("review")
+    click("commit")
+    assert page.evaluate("stored") == 1
+    check()
     page.locator('[data-key="item"]').select_option("p")
     assert "18 °C" in page.locator("main").inner_text()
     check()
+    click("editTemplate")
+    page.locator('[data-key="temperature"]').select_option("19.5")
+    click("review")
+    assert "19,5" in page.locator("dialog").inner_text()
+    click("commit")
+    assert page.evaluate("stored") == 2
+    check()
     page.locator('[data-key="item"]').select_option("u")
+    assert page.locator('[data-a="editTemplate"]').count() == 0
     assert "Zeiten nicht eindeutig" in page.locator("main").inner_text()
     assert page.locator(".day").count() == 0
     assert "18 °C" not in page.locator("main").inner_text()

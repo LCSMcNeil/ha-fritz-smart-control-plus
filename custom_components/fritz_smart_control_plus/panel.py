@@ -11,10 +11,10 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 
-from . import DOMAIN, api, templates
+from . import DOMAIN, api, template_editor, templates
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.4.2/panel.js"
+URL = "/fritz-smart-control-plus/0.5.0/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -125,6 +125,19 @@ def preview(cfg, uid):
             except api.ERRORS:
                 pass
         try:
+            members = t["memberUnitUids"]
+            if (
+                members
+                and len(members) == len(set(members))
+                and all(api.eligible(units[k]) for k in members)
+            ):
+                labels = {k: names[k] for k in members}
+                values = template_editor.editable(raw, labels)
+                result["revision"] = template_editor.signature(raw, labels)
+                result["editable"] = values
+        except api.ERRORS:
+            pass
+        try:
 
             def snapshot(path):
                 return (
@@ -198,31 +211,58 @@ async def handle(hass, user, msg):
             return await run(templates.catalog, cfg)
         if op == "template":
             return await run(preview, cfg, msg["uid"])
-        if op == "commit":
+        if op in ("commit", "template_commit"):
             record = pending.pop(key, None)
             if not record or msg.get("confirm") is not True:
                 raise api.Problem("changed")
-            token, expires, origin, version, uid, name, old, new = record
+            token, expires, origin, version, uid, name, old, new, operation = record
             if (
-                msg.get("ticket") != token
+                op != operation
+                or msg.get("ticket") != token
                 or monotonic() >= expires
                 or lock is not origin
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "template_commit":
+                await run(template_editor.save, cfg, uid, old, new)
+                return {"verified": True}
             saved = await run(api.transact, cfg, uid, name, old, new)
             return saved.fields()
         uid, name = msg["uid"], msg["name"]
         templates.valid_id(uid)
         if op == "read":
             return (await run(api.transact, cfg, uid, name)).fields()
-        if op != "review":
+        if op not in ("review", "template_review"):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        old, new = await run(review, cfg, uid, name, msg["base"], msg["draft"])
+        if op == "template_review":
+            old, new = await run(
+                template_editor.prepare,
+                cfg,
+                uid,
+                name,
+                msg["base"],
+                msg["draft"],
+                msg["revision"],
+            )
+        else:
+            old, new = await run(review, cfg, uid, name, msg["base"], msg["draft"])
         token = secrets.token_urlsafe(24)
-        pending[key] = (token, monotonic() + 300, lock, version, uid, name, old, new)
+        pending[key] = (
+            token,
+            monotonic() + 300,
+            lock,
+            version,
+            uid,
+            name,
+            old,
+            new,
+            op.replace("review", "commit"),
+        )
+        if op == "template_review":
+            return {"ticket": token, "before": old, "after": new[1]}
         return {"ticket": token, "before": old.fields(), "after": new.fields()}
 
 
@@ -230,7 +270,17 @@ async def handle(hass, user, msg):
     {
         "type": DOMAIN + "/week",
         vol.Required("op"): vol.In(
-            ("routers", "rooms", "read", "templates", "template", "review", "commit")
+            (
+                "routers",
+                "rooms",
+                "read",
+                "templates",
+                "template",
+                "review",
+                "commit",
+                "template_review",
+                "template_commit",
+            )
         ),
         vol.Optional("entry"): str,
         vol.Optional("uid"): str,
@@ -238,6 +288,7 @@ async def handle(hass, user, msg):
         vol.Optional("draft"): dict,
         vol.Optional("base"): dict,
         vol.Optional("confirm"): bool,
+        vol.Optional("revision"): str,
         vol.Optional("ticket"): str,
     }
 )
