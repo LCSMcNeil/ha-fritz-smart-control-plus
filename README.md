@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.5.4 · Testversion für Home Assistant ab 2025.10**
+**0.6.0 · Testversion für Home Assistant ab 2025.10**
 
 Manueller Wochenplan-Editor für einzelne FRITZ!-Heizkörperregler. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -17,6 +17,16 @@ Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren
 7. **Vorlage aktivieren** prüft die gespeicherte Fassung und alle betroffenen Einzelregler. Erst **Jetzt aktivieren** ruft die Vorlage in der Box auf. Prüfe Zeiten, Regler und bei kombinierten Vorlagen auch die Sommerperiode. Nach dem Aufruf vergleicht die Integration den Stand in der Box. Das bestätigt keine physische Ventilstellung. Bei fehlender Bestätigung zuerst den Stand prüfen.
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
+
+## Fensterzuordnung ab 0.6.0
+
+Öffne **Heizpläne → Fenster** und wähle einen Einzelregler. Links bzw. oben steht die aktuell gemeldete Zuordnung. **Intern** verwendet die Erkennung eines Temperaturabfalls. **Externe Kontakte** ersetzt diese Erkennung durch die gewählten Fenster- oder Türkontakte. Für weitere Regler den Vorgang einzeln wiederholen.
+
+1. Wähle einen oder mehrere Kontakte aus der Liste des Reglers. **Zuordnung prüfen** vergleicht den Entwurf mit dem Stand in der Box.
+2. Vergleiche Regler und alle Namen. **Zuordnung speichern** ersetzt die Auswahl nach einer erneuten Prüfung. Bereits geöffnete Fenster können sofort Einfluss auf die Heizung haben.
+3. Die Integration liest das Ergebnis zurück. Bei unklarer Rückmeldung direkt in der Box prüfen. Es gibt keinen erneuten Schreibversuch.
+
+Die Auswahl stammt ausschließlich aus `windowOpenMode.externalAvailableSensors` der [FRITZ!OS-REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html). Bei unbekannten Feldern der Fenstererkennung, fehlenden oder mehrdeutigen Namen, nicht erreichbaren Kontakten oder einem Sonderbetrieb bleibt die Ansicht schreibgeschützt. Die Integration sendet nur `sensorMode` und bei externer Erkennung die vollständige Auswahl `externalSensorUids`. Der temporäre Fenster-offen-Modus, interne Empfindlichkeit, Heizzeiten, Vorlagen und Temperatursensoren werden nicht geschrieben.
 
 ## Installation über HACS
 

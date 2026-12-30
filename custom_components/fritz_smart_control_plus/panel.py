@@ -11,10 +11,10 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 
-from . import DOMAIN, api, template_editor, templates
+from . import DOMAIN, api, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.5.4/panel.js"
+URL = "/fritz-smart-control-plus/0.6.0/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -310,7 +310,7 @@ async def handle(hass, user, msg):
             return await run(templates.catalog, cfg)
         if op == "template":
             return await run(preview, cfg, msg["uid"])
-        if op in ("commit", "template_commit", "activate_commit"):
+        if op in ("commit", "template_commit", "activate_commit", "window_commit"):
             record = pending.pop(key, None)
             if not record or msg.get("confirm") is not True:
                 raise api.Problem("changed")
@@ -323,6 +323,8 @@ async def handle(hass, user, msg):
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "window_commit":
+                return await run(windows.save, cfg, uid, name, old, new)
             if op == "activate_commit":
                 return {"verified": await run(activate, cfg, uid, name, new, old)}
             if op == "template_commit":
@@ -332,13 +334,19 @@ async def handle(hass, user, msg):
             return saved.fields()
         uid, name = msg["uid"], msg["name"]
         templates.valid_id(uid)
+        if op == "window_read":
+            return await run(windows.inspect, cfg, uid, name)
         if op == "read":
             return (await run(api.transact, cfg, uid, name)).fields()
-        if op not in ("review", "template_review", "activate_review"):
+        if op not in ("review", "template_review", "activate_review", "window_review"):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        if op == "activate_review":
+        if op == "window_review":
+            old, new = await run(
+                windows.prepare, cfg, uid, name, msg["revision"], msg["draft"]
+            )
+        elif op == "activate_review":
             new = msg["revision"]
             old, summary = await run(activation_review, cfg, uid, name, new)
         elif op == "template_review":
@@ -367,6 +375,8 @@ async def handle(hass, user, msg):
         )
         if op == "activate_review":
             return {"ticket": token, "activation": summary}
+        if op == "window_review":
+            return {"ticket": token, "before": old.summary(), "after": new.summary()}
         if op == "template_review":
             return {"ticket": token, "before": old, "after": new[1]}
         return {"ticket": token, "before": old.fields(), "after": new.fields()}
@@ -386,6 +396,9 @@ async def handle(hass, user, msg):
                 "commit",
                 "template_review",
                 "template_commit",
+                "window_read",
+                "window_review",
+                "window_commit",
                 "activate_review",
                 "activate_commit",
             )

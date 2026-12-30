@@ -41,17 +41,21 @@ def read(call, uid, name):
         sensor = f"Extern · {sensor}"
     boost = h.get("boost", {})
     target = h.get("setPointTemperature", {})
-    ready = (
+    return Status(uid, name, sensor, target, boost, ready(h))
+
+
+def ready(h):
+    """Require explicit readiness for a manual regulator change."""
+    return (
         h.get("state") == "valid"
         and h.get("thermostatState") == "noError"
-        and boost.get("enabled") is False
+        and h.get("boost", {}).get("enabled") is False
         and h.get("isHolidayActive") is False
         and h.get("isSummertimeActive") is False
         and h.get("lockedDeviceApiEnabled") is False
         and h.get("windowOpenMode", {}).get("enabled") is False
-        and target.get("mode") == "temperature"
+        and h.get("setPointTemperature", {}).get("mode") == "temperature"
     )
-    return Status(uid, name, sensor, target, boost, ready)
 
 
 def inspect(cfg, uid, name):

@@ -14,13 +14,20 @@ const panel=document.querySelector("fritz-heat-week");
 window.writes=0;
 const two="05:30-07:00, 17:00-21:30";
 const plan={mon:two,tue:"-",wed:two,thu:two,fri:"06:00-08:15",sat:"08:00-11:00, 16:00-22:30",sun:"08:00-11:00",reduced:18,comfort:21.5,adaptive:false};
-let next;
+let next, picked = [];
+window.assigned=0;
+const names=["Fenster links","Balkontür <West>","SehrLangerKontaktname".repeat(4)];
+const summary=ids=>({mode:ids.length?"external":"internal",names:ids.map(i=>names[i])});
+const statusOf=ids=>({revision:"test",choices:names,current:summary(ids),selected:ids,reason:""});
 window.stored=0;window.activated=0;
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
  case "routers":return {one:"Demo"};
  case "rooms":return {a:"Badezimmer",b:"Ein langer Name zum Prüfen der Zeilenumbrüche"};
+ case "window_read":return m.uid==="b"?{...statusOf([0]),reason:"offline"}:statusOf(picked);
+ case "window_review":if(m.uid!=="a"||m.revision!=="test"||m.draft.mode!==summary(m.draft.selected).mode)throw Error();next=m.draft.selected;return {ticket:"contacts",before:summary(picked),after:summary(next)};
+ case "window_commit":if(m.ticket!=="contacts"||m.confirm!==true||m.draft)throw Error();assigned++;picked=next;return statusOf(picked);
  case "read":return {...plan,adaptive:m.uid==="b"?null:false};
  case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
@@ -83,6 +90,45 @@ def test(browser, width, height):
     page.evaluate("writes=0")
     page.locator('[data-key="item"]').select_option("b")
     assert page.locator('[data-key="adaptive"]').count() == 0
+    check()
+    click("windows")
+    assert page.locator('[data-key="item"]').input_value() == "b"
+    assert "offline" in page.locator(".windows").inner_text()
+    assert page.locator('[data-a="review"]').count() == 0
+    page.locator('[data-key="item"]').select_option("a")
+    page.locator('[data-key="external"]').click()
+    assert page.locator('[data-a="review"]').is_disabled()
+    for i in [1, 0]:
+        page.locator(f'[data-key="contact-{i}"]').click()
+    check()
+    page.locator('[data-key="internal"]').click()
+    assert page.locator('[data-a="review"]').is_disabled()
+    page.locator('[data-key="external"]').click()
+    assert page.locator(".contacts input:checked").count() == 2
+    assert page.locator(".windows").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    assert page.locator(".tabs button").evaluate_all(
+        "bs=>bs.every(b=>b.scrollWidth<=b.clientWidth+1)"
+    )
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/window-{width}.png", full_page=True)
+    click("review")
+    dialog = page.locator("dialog")
+    assert "Balkontür <West>" in dialog.inner_text()
+    assert "Interne Erkennung" in dialog.inner_text()
+    assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    click("cancel")
+    assert page.evaluate("assigned") == 0
+    click("review")
+    click("commit")
+    assert page.evaluate("assigned") == 1
+    assert "gespeichert" in page.locator(".windows").inner_text()
+    assert page.locator('[data-a="review"]').is_disabled()
+    page.locator('[data-key="internal"]').click()
+    click("review")
+    assert "Fenster links" in dialog.inner_text()
+    click("commit")
+    assert page.evaluate("assigned") == 2
+    assert page.locator(".contacts").count() == 0
     check()
     click("templates")
     check()

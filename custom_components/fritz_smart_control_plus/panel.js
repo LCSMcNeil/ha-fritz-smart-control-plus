@@ -71,6 +71,19 @@ const errors = {
   unsafe_template:
     "Vorlage nicht eindeutig lesbar. Bitte direkt in der FRITZ!Box prüfen.",
 };
+const windowReasons = {
+  names: "Namen fehlen oder sind mehrdeutig. Bitte in der FRITZ!Box prüfen.",
+  offline: "Mindestens ein Kontakt ist offline oder kein bestätigtes Einzelgerät.",
+  state: "Der Regler meldet einen Sonderbetrieb, eine Sperre oder keinen eindeutigen Betriebszustand.",
+  empty: "Die FRITZ!Box bietet diesem Regler keine externen Kontakte an.",
+  incomplete: "Die FRITZ!Box meldet unvollständige oder unbekannte Fensterdaten. Bitte dort prüfen.",
+};
+function detection({ mode, names }) {
+  const title = mode === "internal" ? "Interne Erkennung"
+    : mode === "external" ? "Externe Kontakte" : "Erkennung unbekannt";
+  return `<strong>${title}</strong><div>${names.map(name =>
+    `<span class="tag">${esc(name)}</span>`).join("")}</div>`;
+}
 const css = /*css*/ `
 :host{color-scheme:light;display:block;height:100vh;height:100dvh;min-height:0;--paper:#fff;--bg:#f1f5f6;--ink:#172e37;--muted:#526a74;--line:#dce6e8;--accent:#006c72;--selected:#e1f3f1;--warm:#f6a538;--track:#dbe8eb;--warn:#923714;color:var(--ink);background:var(--bg);font:15px/1.45 var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 :host([dark]){color-scheme:dark;--paper:#1d3039;--bg:#12232b;--ink:#f2f7f8;--muted:#b0c5ce;--line:#3a525c;--accent:#78dcd4;--selected:#22494a;--track:#44606a;--warn:#ffbe8e}
@@ -87,7 +100,13 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 :focus-visible{outline:3px solid #3099fa;outline-offset:1px}
 .primary{color:white;background:#006c72}.soft{background:var(--selected)}.outline{border-color:var(--line)}
 .row,footer{justify-content:space-between;flex-wrap:wrap}.bar{justify-content:space-between;margin:18px 0;flex-wrap:wrap}
-.tabs{gap:3px;background:var(--track);border-radius:14px;padding:4px}.tabs button{flex:1;background:transparent;color:var(--muted);white-space:nowrap}.tabs .on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #00283314}
+.tabs{gap:3px;background:var(--track);border-radius:14px;padding:4px}.tabs button{flex:auto;background:transparent;color:var(--muted);white-space:nowrap}.tabs .on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #00283314}
+.windows{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;align-items:start;overflow-wrap:anywhere}
+.windows .card{display:grid;gap:12px}.windows .adapt{min-height:50px;border-radius:12px;border:1px solid var(--line);padding:10px;overflow-wrap:anywhere}
+.windows .adapt:has(:checked){background:var(--selected);border-color:var(--accent)}
+.windows .contacts{display:grid;gap:7px}.windows footer{margin-top:0}
+@media(max-width:720px){.windows{grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:560px){.tabs button{font-size:14px;padding-inline:4px}}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:19px;padding:20px;min-width:0;box-shadow:0 3px 9px #0e404405}
 .prefs{display:grid;grid-template-columns:1fr 1fr 1.4fr;align-items:center;gap:18px;margin-bottom:16px}
 .pill{justify-content:space-between;font-weight:600}.pill select{padding-inline:7px}.dot{display:inline-block;width:11px;height:11px;border-radius:4px;background:var(--warm);margin-right:7px}.eco{background:var(--track);border:1px solid var(--muted)}
@@ -137,7 +156,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.5.4</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.6.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -174,6 +193,9 @@ class HeatWeek extends HTMLElement {
     });
   }
   get dirty() {
+    if (this.windows)
+      return this.base.mode !== this.draft.mode ||
+        this.base.selected.join() !== this.draft.selected.join();
     return (
       !!this.base &&
       Object.keys(this.base).some((k) => this.base[k] !== this.draft[k])
@@ -194,6 +216,7 @@ class HeatWeek extends HTMLElement {
     this.notice = "";
     this.error = "";
     this.review = null;
+    this.lastSelection = this.base?.selected || [];
   }
   async load(mode) {
     this.reset();
@@ -202,7 +225,7 @@ class HeatWeek extends HTMLElement {
       this.uid = null;
       this.rooms = this.templates = null;
     }
-    this.base = this.draft = this.template = null;
+    this.base = this.draft = this.template = this.windows = null;
     this.render();
     try {
       if (mode === "routers") {
@@ -213,14 +236,16 @@ class HeatWeek extends HTMLElement {
       }
       if (mode === "list") {
         const list = await this.call(
-          this.tab === "plan" ? "rooms" : "templates",
+          this.tab === "templates" ? "templates" : "rooms",
         );
-        if (this.tab === "plan") this.rooms = list;
+        if (this.tab !== "templates") this.rooms = list;
         else this.templates = list;
         this.uid = Object.keys(list)[0];
       }
       if (this.uid) {
-        if (this.tab === "plan") {
+        if (this.tab === "windows") {
+          this.setWindows(await this.call("window_read", this.target));
+        } else if (this.tab === "plan") {
           this.base = await this.call("read", this.target);
           this.draft = { ...this.base };
         } else this.template = await this.call("template", { uid: this.uid });
@@ -258,7 +283,17 @@ class HeatWeek extends HTMLElement {
       return;
     }
     this.notice = this.error = "";
-    if (k === "summerStart" || k === "summerEnd") this.draft[k] = v;
+    if (this.windows) {
+      if (k === "internal" || k === "external") {
+        if (k === "internal") this.lastSelection = this.draft.selected;
+        this.draft.mode = k;
+        this.draft.selected = k === "internal" ? [] : this.lastSelection;
+      } else if (k?.startsWith("contact-")) {
+        const i = Number(k.slice(8));
+        this.draft.selected = this.windows.choices.map((_, n) => n)
+          .filter(n => n === i ? el.checked : this.draft.selected.includes(n));
+      }
+    } else if (k === "summerStart" || k === "summerEnd") this.draft[k] = v;
     else if (k === "adaptive") this.draft[k] = el.checked;
     else if (["comfort", "reduced", "temperature"].includes(k))
       this.draft[k] = Number(v);
@@ -287,10 +322,11 @@ class HeatWeek extends HTMLElement {
       if (this.leave()) this.load("routers");
       return;
     }
-    if (a === "plan" || a === "templates") {
+    if (["plan", "templates", "windows"].includes(a)) {
       if (a !== this.tab && this.leave()) {
+        const keepRoom = this.rooms && this.uid && a !== "templates";
         this.tab = a;
-        this.load("list");
+        this.load(keepRoom ? "item" : "list");
       }
       return;
     }
@@ -386,7 +422,17 @@ class HeatWeek extends HTMLElement {
     this.busy = true;
     this.render();
     try {
-      if (op === "activate") {
+      if (this.windows && op === "review") {
+        this.review = await this.call("window_review", {
+          ...this.target, revision: this.windows.revision, draft: this.draft,
+        });
+      } else if (this.windows && op === "commit") {
+        const { ticket } = this.review;
+        this.review = null;
+        const result = await this.call("window_commit", { ticket, confirm: true });
+        this.setWindows(result);
+        this.notice = "Zuordnung gespeichert und in der FRITZ!Box geprüft.";
+      } else if (op === "activate") {
         this.review = await this.call("activate_review", {
           ...this.target,
           revision: this.template.revision,
@@ -436,8 +482,11 @@ class HeatWeek extends HTMLElement {
       }
     } catch (e) {
       this.review = null;
+      if (this.windows && (op === "commit" || e.code === "changed")) {
+        this.windows = this.base = this.draft = null;
+      }
       this.error =
-        errors[e.code] ||
+        (this.windows && e.code === "invalid" ? "Bitte die Kontaktwahl prüfen." : errors[e.code]) ||
         (op === "commit"
           ? errors.verification
           : "Prüfung fehlgeschlagen. Bitte Verbindung prüfen.");
@@ -498,7 +547,42 @@ class HeatWeek extends HTMLElement {
   <footer><small>${this.dirty ? "Entwurf · noch nicht gespeichert" : "Stand der FRITZ!Box"}</small>${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty || p.reduced > p.comfort || this.copy || seasonError)}</footer>`
     );
   }
+  setWindows(data) {
+    this.base = { mode: data.current.mode, selected: data.selected };
+    this.draft = { ...this.base };
+    this.windows = data;
+    this.lastSelection = data.selected;
+  }
+  windowEditor() {
+    const { current, choices, reason } = this.windows;
+    const { mode, selected } = this.draft;
+    const external = mode === "external";
+    const radio = (key, title, info) =>
+      `<label class="adapt"><input type="radio" name="detection" data-key="${key}" ${mode === key ? "checked" : ""}><span><b>${title}</b><small>${info}</small></span></label>`;
+    return `<div class="windows">
+      <section class="card"><small>Aktuell in der FRITZ!Box</small>
+        <h2>${esc(this.target.name)}</h2><div>${detection(current)}</div>
+        ${this.notice ? `<p class="msg" role="status">${esc(this.notice)}</p>` : ""}
+      </section>
+      <section class="card"><h2>Fenstererkennung</h2>
+        ${reason ? `<p class="dim">${esc(windowReasons[reason] || windowReasons.incomplete)}</p>` : `
+        ${radio("internal", "Intern", "Der Regler erkennt einen Temperaturabfall.")}
+        ${radio("external", "Externe Kontakte", "Ein oder mehrere Fenster- und Türkontakte der FRITZ!Box.")}
+        ${external ? `<div class="contacts"><small aria-live="polite">${selected.length ? selected.length+" von "+choices.length+" ausgewählt" : "Mindestens einen Kontakt auswählen"}</small>
+        ${choices.map((name,i) => `<label class="adapt"><input type="checkbox" data-key="contact-${i}" ${selected.includes(i) ? "checked" : ""}><span>${esc(name)}</span></label>`).join("")}</div>` : ""}
+        <footer><small>${this.dirty ? "Entwurf" : "Unverändert"}</small>
+        ${btn("reset", "Verwerfen", "outline", !this.dirty)}
+        ${btn("review", "Zuordnung prüfen", "primary", !this.dirty || (external && !selected.length))}</footer>`}
+      </section></div>`;
+  }
   dialog() {
+    if (this.windows) {
+      return `<dialog aria-label="Fensterzuordnung prüfen"><h2>${esc(this.target.name)}</h2>
+        <div class="diff"><small>Bisher</small>${detection(this.review.before)}</div>
+        <div class="diff"><small>Nach dem Speichern</small>${detection(this.review.after)}</div>
+        <p>Die neue Auswahl ersetzt die bisherige Fenstererkennung dieses Reglers. Offene Kontakte können die Heizung sofort beeinflussen.</p>
+        <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", "Zuordnung speichern", "primary", this.busy)}</footer></dialog>`;
+    }
     if (this.review.activation) {
       const { fields, summer, devices } = this.review.activation;
       const fixed = "temperature" in fields;
@@ -604,7 +688,7 @@ class HeatWeek extends HTMLElement {
     </section></div>`;
   }
   render(focus) {
-    const plan = this.tab === "plan";
+    const plan = this.tab !== "templates";
     const list = plan ? this.rooms : this.templates;
     const options = Object.entries(list || {}).map(([id, name], _, all) => [
       id,
@@ -615,11 +699,11 @@ class HeatWeek extends HTMLElement {
     this.shadowRoot.querySelector('[data-a="reload"]').disabled = this.busy;
     this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
   <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
-  <div class="bar"><div class="tabs">${btn("plan", "Wochenplan", plan ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}</div>
+  <div class="bar"><div class="tabs">${btn("plan", "Wochenplan", this.tab === "plan" ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}</div>
   ${options.length ? select("item", options, this.uid, plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
   ${this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
   ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
-  ${this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
+  ${this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
   </fieldset>${this.review ? this.dialog() : ""}`;
     const dialog = this.wrap.querySelector("dialog");
     if (dialog) {

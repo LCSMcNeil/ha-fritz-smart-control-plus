@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.6.0 · Prüfversion
+
+- Unter **Heizpläne → Fenster** zeigt jeder Einzelregler seine aktuelle Fenstererkennung. Die Auswahl der externen Kontakte kommt von der FRITZ!Box.
+- Entwurf, Vorher-Nachher-Vergleich und Bestätigung gelten jeweils für einen Regler. Änderungen an der Zuordnung oder den verfügbaren Kontakten erfordern eine neue Vorschau.
+- Die Tests verwenden simulierte Antworten und Geräte. Das Verhalten an echter Hardware ist noch offen.
+
 ## 0.5.4
 
 - Nach dem Speichern einer Vorlage liest die Integration bei einer veralteten Antwort oder einem vorübergehenden Verbindungsfehler bis zu zweimal erneut. Sie sendet den Schreibbefehl nur einmal.
