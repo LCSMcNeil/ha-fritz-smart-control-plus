@@ -133,6 +133,30 @@ class Parser(unittest.TestCase):
                 sensor.ValveSensor(MagicMock(), AIN, "steps", None, device).device_info
             )
 
+    def test_single_owner(self):
+        registry = MagicMock()
+        device = SimpleNamespace(id="original", config_entry_id="official")
+        item = SimpleNamespace(
+            unique_id=AIN.replace(" ", "") + "_position",
+            platform=sensor.DOMAIN,
+            entity_id="sensor.test",
+            device_id="old",
+        )
+        with (
+            patch.object(sensor.er, "async_get") as entities,
+            patch.object(
+                sensor.er, "async_entries_for_config_entry", return_value=[item]
+            ),
+        ):
+            sensor.link_device(
+                MagicMock(), SimpleNamespace(entry_id="plus"), registry, AIN, device
+            )
+            entities.return_value.async_update_entity.assert_called_once_with(
+                "sensor.test", device_id="original"
+            )
+            registry.async_update_device.assert_not_called()
+            registry.async_remove_device.assert_not_called()
+
     def test_migrate_only_matching_sensor(self):
         registry = MagicMock()
         device = SimpleNamespace(id="original", config_entries={"plus", "official"})

@@ -1,9 +1,11 @@
 """Edit one stored template, never activate it or write to a unit."""
 
 import hashlib
+import http.client
 import json
 from copy import deepcopy
 from datetime import date, timedelta
+from time import sleep
 
 from . import api, templates
 from .plan import DAYS, Plan
@@ -150,6 +152,39 @@ def prepare(cfg, uid, name, base, draft, revision):
     return fields, (revision, draft)
 
 
+def comparable(raw):
+    """Normalize equivalent forms only after validating the readback."""
+    value = deepcopy(raw)
+    actions = value["applyType"]
+    actions.sort()
+    t = value["template"]
+    t["memberUnitUids"].sort()
+    if templates.TIME in actions:
+        # Plan.from_timer validates all events. The caller compares every day.
+        t.pop("timer")
+        interfaces = t.get("interfaces") or {}
+        h = interfaces.get("thermostatInterface") or {}
+        holidays = h.get("holidayPeriods")
+        if (
+            isinstance(holidays, dict)
+            and holidays.get("periods", []) == []
+            and set(holidays) <= {"periods", "temperature"}
+        ):
+            h.pop("holidayPeriods")
+        if (
+            ON_OFF in actions
+            and h.get("mode") == "summerAndHolidayPeriods"
+            and "holidayPeriods" not in h
+        ):
+            h["mode"] = "summerPeriod"
+        if h == {"mode": "unknown"}:
+            h.clear()
+        t["interfaces"] = {
+            k: v for k, v in interfaces.items() if v is not None and v != {}
+        }
+    return value
+
+
 def save(cfg, uid, base, change):
     revision, draft = change
     with api.session(cfg) as call:
@@ -194,8 +229,23 @@ def save(cfg, uid, base, change):
                 templates.ROOT + "/" + templates.valid_id(uid),
                 {"UID": uid, "template": patch},
             )
-            saved, names, after = inspect(call, uid)
-            if saved != expected or names != rooms or after != draft:
-                raise api.Problem("verification")
+            # Never repeat a PUT. Retry only a stale snapshot or a transport error.
+            for delay in (0, 0.4, 1.0):
+                if delay:
+                    sleep(delay)
+                try:
+                    saved, names, after = inspect(call, uid)
+                except (OSError, http.client.HTTPException):
+                    continue
+                if saved == raw and names == rooms:
+                    continue
+                if (
+                    names == rooms
+                    and after == draft
+                    and comparable(saved) == comparable(expected)
+                ):
+                    return
+                break
+            raise api.Problem("verification")
         except api.ERRORS:
             raise api.Problem("verification") from None

@@ -63,7 +63,9 @@ def find_official(hass, registry, ain):
 
 def link_device(hass, entry, registry, ain, device):
     """Keep sensor entity IDs and history when correcting a 0.2.0 association."""
-    if entry.entry_id not in device.config_entries:
+    # Single-owner registries allow linking entities, not sharing ownership.
+    legacy = not hasattr(device, "config_entry_id")
+    if legacy and entry.entry_id not in device.config_entries:
         device = registry.async_update_device(
             device.id, add_config_entry_id=entry.entry_id
         )
@@ -81,6 +83,8 @@ def link_device(hass, entry, registry, ain, device):
             previous.add(item.device_id)
         entities.async_update_entity(item.entity_id, device_id=device.id)
     # Detach only our own empty, uncustomized placeholder. Never remove the original.
+    if not legacy:
+        return device
     for old_id in previous:
         old = registry.async_get(old_id)
         if (

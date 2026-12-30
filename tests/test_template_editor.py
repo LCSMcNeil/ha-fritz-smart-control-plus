@@ -314,3 +314,53 @@ class Editing(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.raw["applyType"], ["thermostatOnOff", templates.TIME])
         self.assertEqual(self.activations, 0)
+
+    async def test_old_snapshot_then_normalized_response(self):
+        old = deepcopy(self.raw)
+        ticket = await self.review()
+        original = api.session(None).__enter__()
+        stale = [old, TimeoutError()]
+
+        def read(path, body=None):
+            data = original(path, body)
+            if (
+                self.writes
+                and body is None
+                and path.startswith("configuration/templates/")
+            ):
+                if stale:
+                    item = stale.pop(0)
+                    if isinstance(item, Exception):
+                        raise item
+                    return item
+                data["applyType"].reverse()
+                data["template"]["interfaces"]["thermostatInterface"].update(
+                    mode="summerAndHolidayPeriods", holidayPeriods={"periods": []}
+                )
+            return data
+
+        with (
+            patch.object(api, "session", return_value=nullcontext(read)),
+            patch("custom_components.fritz_smart_control_plus.template_editor.sleep"),
+        ):
+            await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertFalse(stale)
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(self.activations, 0)
+
+    async def test_unexpected_post_write_change(self):
+        ticket = await self.review()
+        original = api.session(None).__enter__()
+
+        def read(path, body=None):
+            data = original(path, body)
+            if body is not None:
+                self.raw["name"] = "Different"
+            return data
+
+        with (
+            patch.object(api, "session", return_value=nullcontext(read)),
+            self.assertRaisesRegex(api.Problem, "verification"),
+        ):
+            await self.op("template_commit", ticket=ticket, confirm=True)
+        self.assertEqual(len(self.writes), 1)

@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, template_editor, templates
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.5.3/panel.js"
+URL = "/fritz-smart-control-plus/0.5.4/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
