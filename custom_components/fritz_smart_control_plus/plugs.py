@@ -12,6 +12,7 @@ EMPTY = {
     "daily": {},
     "random": {},
     "rhytmic": {},
+    "rhythmic": {},
     "once": {},
     "weekly": [],
     "countdown": {},
@@ -29,7 +30,7 @@ def timer_info(data):
     mode = data.get("timerMode")
     if mode not in (*EMPTY, "disabled"):
         return {"status": "unsupported" if mode else "invalid"}
-    if mode not in ("disabled", "weekly", "countdown"):
+    if mode not in ("disabled", "weekly", "countdown", "daily", "rhythmic"):
         return {"status": "unsupported", "mode": mode}
     extra = []
     for key in data:
@@ -72,7 +73,7 @@ def timer(data, *, reading=False):
     """Accept only pure switching schedules. Preserve other modes in the box."""
     require(isinstance(data, dict))
     mode = data.get("timerMode")
-    require(mode in ("disabled", "countdown", "weekly"))
+    require(mode in ("disabled", "countdown", "weekly", "daily", "rhythmic"))
     result = {"timerMode": mode}
     for key, value in data.items():
         if key == "timerMode" or (mode != "disabled" and key == mode):
@@ -84,6 +85,19 @@ def timer(data, *, reading=False):
         require(
             json.dumps(value, sort_keys=True) == json.dumps(EMPTY[key], sort_keys=True)
         )
+    if mode == "daily":
+        daily = data.get(mode)
+        require(isinstance(daily, dict) and set(daily) == {"turnOn", "turnOff"})
+        for event in daily.values():
+            require(isinstance(event, dict) and set(event) == {"time"})
+            require(type(event["time"]) is int and 0 <= event["time"] < 1440)
+        require(daily["turnOn"] != daily["turnOff"])
+        result[mode] = {k: dict(v) for k, v in daily.items()}
+    if mode == "rhythmic":
+        rhythm = data.get(mode)
+        require(isinstance(rhythm, dict) and set(rhythm) == {"onTime", "offTime"})
+        require(all(type(v) is int and 1 <= v <= 720 for v in rhythm.values()))
+        result[mode] = dict(rhythm)
     if mode == "countdown":
         c = data.get(mode)
         require(isinstance(c, dict) and set(c) == {"time", "mode"})
@@ -171,6 +185,68 @@ def automatic(relay):
     return None
 
 
+def auto_config(relay):
+    """Offer edits only for an unambiguous rule reported by this outlet."""
+    modern = "autoTurnOff" in relay
+    field = "autoTurnOff" if modern else "standbyAutoTurnOff"
+    raw = relay.get(field)
+    keys = {"enabled", "powerThreshold", "duration"}
+    if not isinstance(raw, dict):
+        return None
+    if modern:
+        keys.update(("type", "availableTypes"))
+    if set(raw) - keys:
+        return None
+    modes = raw.get("availableTypes", ["standby"])
+    if (
+        not isinstance(modes, list)
+        or not modes
+        or any(mode not in ("standby", "overload") for mode in modes)
+        or len(modes) != len(set(modes))
+    ):
+        return None
+    value = {
+        "enabled": raw.get("enabled"),
+        "type": raw.get("type") if modern else "standby",
+        "duration": raw.get("duration"),
+        "powerThreshold": raw.get("powerThreshold"),
+    }
+    if not valid_auto(value, modes):
+        return None
+    if modern and "standbyAutoTurnOff" in relay:
+        legacy = relay["standbyAutoTurnOff"]
+        if not isinstance(legacy, dict) or set(legacy) != {
+            "enabled",
+            "powerThreshold",
+            "duration",
+        }:
+            return None
+        if legacy.get("enabled") is not (
+            value["enabled"] and value["type"] == "standby"
+        ):
+            return None
+        if value["type"] == "standby" and any(
+            type(legacy[k]) is not int or legacy[k] != value[k]
+            for k in ("duration", "powerThreshold")
+        ):
+            return None
+    return {"field": field, "modes": modes, "value": value}
+
+
+def valid_auto(value, modes):
+    return (
+        isinstance(value, dict)
+        and set(value) == {"enabled", "type", "duration", "powerThreshold"}
+        and type(value["enabled"]) is bool
+        and value["type"] in modes
+        and type(value["duration"]) is int
+        and 20 <= value["duration"] <= 2**31 - 1
+        and value["duration"] % 10 == 0
+        and type(value["powerThreshold"]) is int
+        and 10 <= value["powerThreshold"] <= 368000
+    )
+
+
 LOCK_FIELDS = {"local": "lockedDeviceLocalEnabled", "api": "lockedDeviceApiEnabled"}
 
 
@@ -242,6 +318,12 @@ def read(call, uid, name):
     temp = interfaces.get("temperatureInterface") or {}
     celsius = temp.get("celsius")
     guard = [uid, name, relay, unit.get("timer")]
+    auto = auto_config(relay)
+    if any(
+        field in status and status[field] != relay.get(field)
+        for field in ("autoTurnOff", "standbyAutoTurnOff")
+    ):
+        auto = None
     unchanged = {
         k: v
         for k, v in relay.items()
@@ -272,6 +354,23 @@ def read(call, uid, name):
         "locks": locks,
         "lockGuard": windows.revision([uid, name, unchanged, unit.get("timer")]),
         "automatic": automatic(relay),
+        "autoConfig": auto,
+        "autoGuard": windows.revision(
+            [
+                uid,
+                name,
+                unit.get("timer"),
+                locks,
+                {
+                    k: v
+                    for k, v in relay.items()
+                    if k not in ("autoTurnOff", "standbyAutoTurnOff")
+                },
+            ]
+        ),
+        "timerGuard": windows.revision(
+            [uid, name, locks, {k: v for k, v in relay.items() if k != "active"}]
+        ),
         "measurements": {
             k: scale(meter.get(k))
             for k in ("power", "energy", "voltage", "current")
@@ -294,6 +393,15 @@ def inspect(cfg, uid, name):
 def validate(snapshot, revision, draft):
     if snapshot["reason"] or snapshot["revision"] != revision:
         raise api.Problem("changed")
+    require(isinstance(draft, dict))
+    if set(draft) == {"autoRule"}:
+        config = snapshot.get("autoConfig")
+        desired = draft["autoRule"]
+        require(config is not None and snapshot["locks"] is not None)
+        require(valid_auto(desired, config["modes"]) and desired != config["value"])
+        if not desired["enabled"]:
+            require(desired == dict(config["value"], enabled=False))
+        return {"autoRule": dict(desired)}
     if set(draft) == {"active"}:
         require(type(draft["active"]) is bool and draft["active"] != snapshot["active"])
         return dict(draft)
@@ -306,6 +414,11 @@ def validate(snapshot, revision, draft):
 def prepare(cfg, uid, name, revision, draft):
     current = inspect(cfg, uid, name)
     after = validate(current, revision, draft)
+    if "autoRule" in after:
+        return {
+            "revision": revision,
+            "before": {"autoRule": current["autoConfig"]["value"]},
+        }, after
     return {"revision": revision, "before": {k: current[k] for k in after}}, after
 
 
@@ -332,16 +445,27 @@ def save(cfg, uid, name, old, new):
         change = validate(before, old["revision"], new)
         switching = "active" in change
         body = {"interfaces": {"onOffInterface": change}} if switching else change
+        if "autoRule" in change:
+            field = before["autoConfig"]["field"]
+            rule = dict(change["autoRule"])
+            if field == "standbyAutoTurnOff":
+                rule.pop("type")
+            body = {"interfaces": {"onOffInterface": {field: rule}}}
         try:
             call(path, body)
             if switching:
                 return verify_switch(call, uid, name, before, change["active"])
             after = read(call, uid, name)
-            if (
-                after["reason"]
-                or any(after[k] != v for k, v in change.items())
-                or after["automatic"] != before["automatic"]
-                or after["locks"] != before["locks"]
+            if after["reason"]:
+                raise api.Problem("verification")
+            if "autoRule" in change:
+                if after["autoGuard"] != before["autoGuard"] or after[
+                    "autoConfig"
+                ] != dict(before["autoConfig"], value=change["autoRule"]):
+                    raise api.Problem("verification")
+            elif (
+                after["timer"] != change["timer"]
+                or after["timerGuard"] != before["timerGuard"]
             ):
                 raise api.Problem("verification")
             return after

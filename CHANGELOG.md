@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.8.0 · Prüfversion
+
+- **Firmware** zeigt pro Gerät Modell, Version, Erreichbarkeit und den Update-Status der Box. Fehlende Angaben werden ausdrücklich gekennzeichnet. Die Ansicht startet keine Updates.
+- **Steckdosen** unterstützt tägliche Schaltzeiten und wiederkehrende Intervalle sowie eine separat bestätigte Abschaltautomatik für kompatible Geräte. Unklare Konfigurationen bleiben schreibgeschützt.
+- Der Messverlauf zeigt Mittelwert oder Summe der vorhandenen Werte und macht Datenlücken sichtbar.
+
 ## 0.7.2 · Prüfversion
 
 - Das Menü heißt **Smart Control+**. Wochenplan, Fenster, Vorlagen und Steckdosen bleiben über den bisherigen Link erreichbar.

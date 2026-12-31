@@ -11,10 +11,10 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 
-from . import DOMAIN, api, plugs, template_editor, templates, windows
+from . import DOMAIN, api, firmware, plugs, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.7.2/panel.js"
+URL = "/fritz-smart-control-plus/0.8.0/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -305,6 +305,8 @@ async def handle(hass, user, msg):
             raise api.Problem("changed")
         cfg = entry.data
         run = hass.async_add_executor_job
+        if op == "firmware":
+            return await run(firmware.inventory, cfg)
         if op == "plugs":
             return await run(plugs.catalog, cfg)
         if op == "rooms":
@@ -445,6 +447,7 @@ async def handle(hass, user, msg):
                 "commit",
                 "template_review",
                 "template_commit",
+                "firmware",
                 "plugs",
                 "plug_read",
                 "plug_review",

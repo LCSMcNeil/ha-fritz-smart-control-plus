@@ -13,5 +13,5 @@
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/LCSMcNeil/ha-fritz-smart-control-plus/issues",
-  "version": "0.7.2"
+  "version": "0.8.0"
 }

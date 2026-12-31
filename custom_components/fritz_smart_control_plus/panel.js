@@ -115,10 +115,16 @@ const hhmm = (minute) =>
 const timerNotes = {
   missing: "Die FRITZ!Box liefert keine Zeitplandaten.",
   invalid: "Die Zeitplandaten sind unvollständig oder widersprüchlich.",
-  additional: "Die FRITZ!Box meldet zusätzliche Einstellungen. Bitte dort bearbeiten.",
-  unsupported: "Diese Art der Zeitschaltung lässt sich nur in der FRITZ!Box bearbeiten.",
+  additional:
+    "Die FRITZ!Box meldet zusätzliche Einstellungen. Bitte dort bearbeiten.",
+  unsupported:
+    "Diese Art der Zeitschaltung lässt sich nur in der FRITZ!Box bearbeiten.",
 };
-const describePlug = ({ active, timer, timerInfo }) => {
+const describePlug = ({ active, timer, timerInfo, autoRule }) => {
+  if (autoRule)
+    return autoRule.enabled
+      ? `${autoRule.type === "standby" ? "Standby unter" : "Überlast über"} ${measure(autoRule.powerThreshold / 100, "W")} für ${autoRule.duration} s`
+      : "Abschaltautomatik aus";
   if (typeof active === "boolean") return onOff(active);
   if (!timer) return timerNotes[timerInfo?.status] || "In der FRITZ!Box prüfen";
   if (timer.timerMode === "disabled") return "Keine Zeitschaltung";
@@ -129,6 +135,12 @@ const describePlug = ({ active, timer, timerInfo }) => {
           `<div>${dayNames[Math.floor(time / 1440)]} · ${hhmm(time)} · ${onOff(state)}</div>`,
       )
       .join("");
+  if (timer.timerMode === "daily") {
+    const { turnOn, turnOff } = timer.daily;
+    return `Täglich · Ein ${hhmm(turnOn.time)} · Aus ${hhmm(turnOff.time)}${turnOn.time > turnOff.time ? " am Folgetag" : ""}`;
+  }
+  if (timer.timerMode === "rhythmic")
+    return `Abwechselnd ${timer.rhythmic.onTime} Min. ein und ${timer.rhythmic.offTime} Min. aus`;
   const c = timer.countdown;
   return `${c.time} Min. nach dem ${c.mode === "turnOff" ? "Einschalten ausschalten" : "Ausschalten einschalten"}`;
 };
@@ -139,7 +151,12 @@ function plot(history, period) {
     return '<p class="dim">Keine bestätigte Statistik verfügbar.</p>';
   const { interval, values } = history[period];
   const unit = period === "hour" ? "W" : "kWh";
-  const high = Math.max(...values.filter(Number.isFinite));
+  const samples = values.filter(Number.isFinite);
+  const high = Math.max(...samples);
+  const sum = samples.reduce((a, b) => a + b, 0);
+  const metric = period === "hour" ? "Ø Leistung" : "Summe";
+  const amount = period === "hour" ? sum / samples.length : sum;
+  const gaps = values.length - samples.length;
   const bars = values
     .map((value, i) =>
       value === null
@@ -149,7 +166,8 @@ function plot(history, period) {
     .join("");
   const caption = period === "hour" ? "Leistung" : "Verbrauch je Intervall";
   return `<div class="row"><h3>${caption}</h3>${select("periodPlug", available, period, "Zeitraum")}</div>
-    <div><small>Maximum ${measure(high, unit)}</small>
+    <div><div class="row"><strong>${metric} ${measure(amount, unit)}</strong><small>Maximum ${measure(high, unit)}</small></div>
+    ${gaps ? `<small>Nur gemeldete Werte · ${gaps} fehlend</small>` : ""}
     <svg class="powerPlot" role="img" aria-label="${caption} in ${unit}, älteste Werte links" viewBox="0 0 ${values.length} 100" preserveAspectRatio="none">${bars}</svg>
     <div class="row"><small>Älter</small><small>Zuletzt ${measure(values.at(-1), unit)}</small></div></div>
     <small>Intervall ca. ${interval % 60 ? measure(interval, "s") : measure(interval / 60, "min")} · ${values.filter(Number.isFinite).length} von ${values.length} Werten verfügbar</small>`;
@@ -184,11 +202,12 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 .meters>div{background:var(--bg);border-radius:12px;padding:10px}
 .meters strong{font-size:19px;display:block}
 .powerPlot{display:block;width:100%;height:130px;fill:var(--accent);border-bottom:1px solid var(--line);background:repeating-linear-gradient(0deg,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%)}
-.event{padding-block:8px;border-block-start:1px solid var(--line)}
+.autoEditor{display:grid;min-width:0;gap:14px}.plugs .event:has(label){grid-template-columns:repeat(2,minmax(0,1fr))}.event{padding-block:8px;border-block-start:1px solid var(--line)}
 .event select{width:100%;padding-left:6px;padding-right:24px;background-position:right 12px center,right 7px center}
 @media(min-width:1000px){.event{grid-template-columns:1.55fr 1.15fr .85fr 1.1fr}.event button{padding-inline:3px}}
 @media(max-width:720px){.plugs{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:560px){.tabs{display:grid;grid-template-columns:1fr 1fr}.tabs button{font-size:14px;padding-inline:4px}}
+.inventory ul{list-style:none;padding:0;margin:16px 0 0}.inventory li{display:grid;align-items:center;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px;overflow-wrap:anywhere;border-top:1px solid var(--line);padding:14px 0}.inventory li span{justify-self:end;text-align:right}.inventory small{display:block}.inventory h2{margin-bottom:4px}
+@media(max-width:650px){.inventory li{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.inventory li div+div{text-align:right}.inventory li span{grid-column:1/-1;justify-self:start;margin:0}.tabs{display:grid;width:100%;grid-template-columns:1fr 1fr}.tabs button:last-child{grid-column:1/-1}.tabs button{font-size:14px;padding-inline:4px}}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:19px;padding:20px;min-width:0;box-shadow:0 3px 9px #0e404405}
 .prefs{display:grid;grid-template-columns:1fr 1fr 1.4fr;align-items:center;gap:18px;margin-bottom:16px}
 .pill{justify-content:space-between;font-weight:600}.pill select{padding-inline:7px}.dot{display:inline-block;width:11px;height:11px;border-radius:4px;background:var(--warm);margin-right:7px}.eco{background:var(--track);border:1px solid var(--muted)}
@@ -238,7 +257,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.7.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.8.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -289,7 +308,8 @@ class HeatWeek extends HTMLElement {
     );
   }
   get dirty() {
-    if (this.plug) return this.locksDirty || this.timerDirty;
+    if (this.plug)
+      return !!this.autoDraft || this.locksDirty || this.timerDirty;
     if (this.windows)
       return (
         this.base.mode !== this.draft.mode ||
@@ -324,7 +344,14 @@ class HeatWeek extends HTMLElement {
       this.uid = null;
       this.rooms = this.templates = null;
     }
-    this.base = this.draft = this.template = this.windows = this.plug = null;
+    this.autoDraft =
+      this.firmware =
+      this.base =
+      this.draft =
+      this.template =
+      this.windows =
+      this.plug =
+        null;
     this.render();
     try {
       if (mode === "routers") {
@@ -332,6 +359,11 @@ class HeatWeek extends HTMLElement {
         this.entry = Object.keys(this.routers)[0];
         if (!this.entry) throw { message: "Keine geladene FRITZ!Box." };
         mode = "list";
+      }
+      if (this.tab === "firmware") {
+        this.firmware = await this.call("firmware");
+        this.fetched = new Date().toLocaleTimeString("de-DE");
+        return;
       }
       if (mode === "list") {
         const list = await this.call(
@@ -393,6 +425,21 @@ class HeatWeek extends HTMLElement {
       this.render(k);
       return;
     }
+    if (this.autoDraft && k?.startsWith("auto-")) {
+      const field = k.slice(5);
+      if (field === "type") {
+        if (v === "off")
+          this.autoDraft = { ...this.plug.autoConfig.value, enabled: false };
+        else Object.assign(this.autoDraft, { enabled: true, type: v });
+        this.render(k);
+      } else {
+        this.autoDraft[field] =
+          field === "powerThreshold"
+            ? Math.round(el.valueAsNumber * 100)
+            : el.valueAsNumber;
+      }
+      return;
+    }
     if (this.plug) return this.changePlug(k, v);
     if (this.windows) {
       if (k === "internal" || k === "external") {
@@ -436,7 +483,8 @@ class HeatWeek extends HTMLElement {
       if (this.leave()) this.load("routers");
       return;
     }
-    if (["plan", "templates", "windows", "plugs"].includes(a)) {
+    if (a === "refreshFirmware") return this.load("list");
+    if (["plan", "templates", "windows", "plugs", "firmware"].includes(a)) {
       if (a !== this.tab && this.leave()) {
         const keepRoom =
           this.rooms &&
@@ -461,6 +509,14 @@ class HeatWeek extends HTMLElement {
       if (a === "refreshPlug") {
         if (this.leave()) this.load("item");
         return;
+      }
+      if (a === "editAuto" && !this.dirty && this.plug.autoConfig)
+        this.autoDraft = { ...this.plug.autoConfig.value };
+      if (a === "discardAuto") this.autoDraft = null;
+      if (a === "reviewAuto" && this.autoDraft) {
+        for (const input of this.wrap.querySelectorAll(".autoEditor input"))
+          if (!input.reportValidity()) return;
+        return this.submit("auto");
       }
       if (a === "reviewLocks" && this.locksDirty && !this.timerDirty)
         return this.submit("locks");
@@ -597,7 +653,9 @@ class HeatWeek extends HTMLElement {
           draft:
             op === "switch"
               ? { active: !this.plug.active }
-              : { timer: this.draft },
+              : op === "auto"
+                ? { autoRule: this.autoDraft }
+                : { timer: this.draft },
         });
       } else if (this.plug) {
         const { ticket } = this.review;
@@ -670,12 +728,15 @@ class HeatWeek extends HTMLElement {
     } catch (e) {
       this.review = null;
       if (this.plug && (op === "commit" || e.code === "changed")) {
-        this.plug = this.draft = null;
+        this.plug = this.draft = this.autoDraft = null;
       }
       if (this.windows && (op === "commit" || e.code === "changed")) {
         this.windows = this.base = this.draft = null;
       }
       this.error =
+        (op === "auto" && e.code === "invalid"
+          ? "Bitte die Regel ändern und Grenzwert sowie Dauer prüfen."
+          : null) ||
         (op === "locks" && e.code === "invalid"
           ? "Bitte die Auswahl der Sperren prüfen."
           : null) ||
@@ -746,6 +807,7 @@ class HeatWeek extends HTMLElement {
     );
   }
   setPlug(data) {
+    this.autoDraft = null;
     this.plug = data;
     this.lockDraft = { ...data.locks };
     this.period = Object.keys(plotNames).find((k) => data.history[k]);
@@ -758,10 +820,24 @@ class HeatWeek extends HTMLElement {
       this.draft = { timerMode: value };
       if (value === this.plug.timer.timerMode)
         this.draft = structuredClone(this.plug.timer);
+      else if (value === "daily")
+        this.draft.daily = { turnOn: { time: 480 }, turnOff: { time: 1200 } };
+      else if (value === "rhythmic")
+        this.draft.rhythmic = { onTime: 30, offTime: 30 };
       else if (value === "weekly") this.draft.weekly = [];
       else if (value === "countdown")
         this.draft.countdown = { mode: "turnOff", time: 30 };
     } else if (key === "direction") this.draft.countdown.mode = value;
+    else if (key.startsWith("daily-")) {
+      if (!value)
+        this.error =
+          "Bitte eine Uhrzeit eingeben. Die bisherige Zeit wurde beibehalten.";
+      else {
+        const [h, m] = value.split(":").map(Number);
+        this.draft.daily[key.slice(6)].time = h * 60 + m;
+      }
+    } else if (key.startsWith("rhythm-"))
+      this.draft.rhythmic[key.slice(7)] = Number(value);
     else if (key === "minutes") this.draft.countdown.time = Number(value);
     else {
       const [part, i] = key.split("-");
@@ -779,11 +855,13 @@ class HeatWeek extends HTMLElement {
         }
       }
     }
-    if ((key === "minutes" || key.startsWith("at-")) && !this.error) {
+    if ((key === "minutes" || /^(at|daily|rhythm)-/.test(key)) && !this.error) {
       this.wrap.querySelector('[data-a="switchPlug"]').disabled = this.dirty;
       this.wrap.querySelector(".draftHint").hidden = !this.dirty;
       const controls = this.wrap.querySelector(".locks");
       if (controls) controls.disabled = this.timerDirty;
+      const edit = this.wrap.querySelector('[data-a="editAuto"]');
+      if (edit) edit.disabled = this.dirty;
       for (const action of ["discardPlug", "review"]) {
         this.wrap.querySelector('[data-a="' + action + '"]').disabled =
           !this.dirty;
@@ -806,6 +884,46 @@ class HeatWeek extends HTMLElement {
       <small>Ein Haken sperrt das manuelle Schalten. Zeitpläne laufen weiter.</small>
       ${this.locksDirty ? `<footer>${btn("discardLocks", "Verwerfen", "outline")}${btn("reviewLocks", "Sperren prüfen", "primary")}</footer>` : ""}
     </fieldset>`;
+  }
+  firmwareView() {
+    const rows = this.firmware;
+    const count = rows.filter((d) => d.available === true).length;
+    const unknown = rows.filter((d) => d.available == null).length;
+    return `<section class="card inventory">
+      <div class="row"><h2>Gerätefirmware</h2>${btn("refreshFirmware", "Neu laden", "outline")}</div>
+      <p role="status">${rows.length} Geräte · ${count} mit Update · ${unknown} ohne Update-Info</p>
+      <small>Stand der FRITZ!Box beim Abruf um ${esc(this.fetched)}. DECT-Updates installiert die Box automatisch. Bei getrennten Geräten können Angaben veraltet sein.</small>
+      <ul>${rows
+        .map(
+          (d) => `<li>
+        <div><strong>${esc(d.name)}</strong><small>${esc(d.model)}</small></div>
+        <div><strong>${esc(d.version || "Version unbekannt")}</strong><small>${d.connected == null ? "Verbindung unbekannt" : d.connected ? "Verbunden" : "Offline"}</small></div>
+        <span class="${d.available ? "tag" : "dim"}">${d.available == null ? "Update-Info fehlt" : d.available ? "Update verfügbar" : "Kein Update gemeldet"}</span>
+      </li>`,
+        )
+        .join("")}</ul>
+    </section>`;
+  }
+  automaticEditor() {
+    const rule = this.autoDraft;
+    const types = [
+      ["off", "Aus"],
+      ...this.plug.autoConfig.modes.map((t) => [
+        t,
+        t === "standby" ? "Standby · unter" : "Überlast · über",
+      ]),
+    ];
+    return `<div class="autoEditor"><h2>Abschaltautomatik</h2>
+      ${select("auto-type", types, rule.enabled ? rule.type : "off", "Abschaltregel")}
+      ${
+        rule.enabled
+          ? `<div class="event">
+        <label>Grenze in Watt<input data-key="auto-powerThreshold" type="number" inputmode="decimal" min="0.1" max="3680" step="0.01" value="${rule.powerThreshold / 100}" required></label>
+        <label>Dauer in Sekunden<input data-key="auto-duration" type="number" inputmode="numeric" min="20" step="10" value="${rule.duration}" required></label></div>
+        <small>Mindestens 20 Sekunden, danach in 10-Sekunden-Schritten. Beachte die zulässige Last deiner Steckdose. Die Regel ersetzt keine elektrische Schutzeinrichtung.</small>`
+          : ""
+      }
+      <footer>${btn("discardAuto", "Verwerfen", "outline")}${btn("reviewAuto", "Regel prüfen", "primary")}</footer></div>`;
   }
   plugEditor() {
     const {
@@ -849,21 +967,33 @@ class HeatWeek extends HTMLElement {
           `<div><small>${name}</small><strong>${measure(v, unit)}</strong></div>`,
       )
       .join("")}</div>
-    <p>${auto}</p>${plot(history, this.period)}</section>
-    <section class="card">${this.lockEditor()}
+    ${plot(history, this.period)}</section>
+    <section class="card">${
+      this.autoDraft
+        ? this.automaticEditor()
+        : `<div class="row"><h2>Abschaltautomatik</h2>
+    ${this.plug.autoConfig && this.plug.locks && !reason ? btn("editAuto", "Bearbeiten", "outline", this.dirty) : ""}</div>
+    <p>${auto}</p>
+    ${!this.plug.autoConfig && t ? "<small>Regel nur lesbar. Bitte in der FRITZ!Box prüfen.</small>" : ""}
+    ${this.lockEditor()}
     <h2>Zeitschaltung</h2>
     ${this.locksDirty ? "<small>Bitte zuerst die Sperren speichern oder verwerfen.</small>" : !this.draft || reason ? `<p>${describePlug({ timer: this.plug.timer, timerInfo: this.plug.timerInfo })}</p><small>Bearbeitung nicht verfügbar. Bestehende Regeln bleiben erhalten.</small>` : this.timerEditor()}
-    </section></div>`;
+    `
+    }</section></div>`;
   }
   timerEditor() {
     const { timerMode: mode, weekly, countdown: c } = this.draft;
     const types = [
       ["disabled", "Keine Zeitschaltung"],
       ["weekly", "Wochenplan"],
+      ["daily", "Täglich"],
+      ["rhythmic", "Intervall"],
       ["countdown", "Countdown"],
     ];
     const weekdays = dayNames.map((name, i) => [i, name]);
     return `${select("timerMode", types, mode, "Art der Zeitschaltung")}
+    ${this.draft.daily ? `<div class="event">${["turnOn", "turnOff"].map((k) => `<label>${k === "turnOn" ? "Ein" : "Aus"} um<input type="time" required data-key="daily-${k}" value="${hhmm(this.draft.daily[k].time)}"></label>`).join("")}</div><small>Liegt das Ende vor dem Beginn, wird am Folgetag ausgeschaltet.</small>` : ""}
+    ${this.draft.rhythmic ? `<div class="event">${["onTime", "offTime"].map((k) => `<label>${k === "onTime" ? "Ein" : "Aus"} in Minuten<input type="number" min="1" max="720" step="1" required data-key="rhythm-${k}" value="${this.draft.rhythmic[k]}"></label>`).join("")}</div><small>Fortlaufender Wechsel, jeweils 1 bis 720 Minuten.</small>` : ""}
     ${
       weekly
         ? `<small>Ortszeit der FRITZ!Box · Ein und Aus müssen sich auch über die Wochengrenze abwechseln.</small>
@@ -927,9 +1057,13 @@ class HeatWeek extends HTMLElement {
           ? after.active
             ? "Angeschlossene Geräte erhalten sofort Strom."
             : "Die Stromversorgung wird sofort unterbrochen."
-          : "Ersetzt die Zeitschaltung in der FRITZ!Box. Der Schaltzustand kann sich sofort ändern."
+          : after.autoRule
+            ? after.autoRule.enabled
+              ? "Die Steckdose trennt bei erfüllter Bedingung die Stromversorgung. Nur für Geräte verwenden, die das vertragen."
+              : "Die bisherige Abschaltregel entfällt."
+            : "Ersetzt die Zeitschaltung in der FRITZ!Box. Der Schaltzustand kann sich sofort ändern."
       }</p>
-      <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", switching ? (after.active ? "Jetzt einschalten" : "Jetzt ausschalten") : "Zeitplan speichern", "primary", this.busy)}</footer></dialog>`;
+      <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", switching ? (after.active ? "Jetzt einschalten" : "Jetzt ausschalten") : after.autoRule ? "Regel speichern" : "Zeitplan speichern", "primary", this.busy)}</footer></dialog>`;
   }
   setWindows(data) {
     this.base = { mode: data.current.mode, selected: data.selected };
@@ -1093,11 +1227,11 @@ class HeatWeek extends HTMLElement {
     this.shadowRoot.querySelector('[data-a="reload"]').disabled = this.busy;
     this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
   <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
-  <div class="bar"><div class="tabs">${btn("plan", "Wochenplan", this.tab === "plan" ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}</div>
+  <div class="bar"><div class="tabs">${btn("plan", "Wochenplan", this.tab === "plan" ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
   ${options.length ? select("item", options, this.uid, plugTab ? "Steckdose" : plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
   ${this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
   ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
-  ${this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
+  ${this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
   </fieldset>${this.review ? this.dialog() : ""}`;
     const dialog = this.wrap.querySelector("dialog");
     if (dialog) {

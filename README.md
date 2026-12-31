@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.7.2 · Testversion für Home Assistant ab 2025.10**
+**0.8.0 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -18,6 +18,12 @@ Die Ansicht **Smart Control+** unter `/fritz-heizplan` ist für Administratoren 
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
 
+## Gerätefirmware ab 0.8.0
+
+Öffne **Smart Control+ → Firmware**. Die Ansicht zeigt die Geräte der ausgewählten Box mit Modell, installierter Version, Erreichbarkeit und Update-Hinweis. Geräte mit gemeldetem Update stehen oben. **Neu laden** fragt die Liste erneut bei der Box ab. Bei getrennten Geräten können die Angaben veraltet sein.
+
+**Kein Update gemeldet** bedeutet, dass die Box beim Abruf kein Update meldet. Bei **Update-Info fehlt** lässt sich der Status nicht bestimmen. Die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) liefert hier keine Zielversion. Die FRITZ!Box übernimmt [Updates für unterstützte DECT-Geräte](https://fritz.com/de-at/apps/knowledge-base/FRITZ-DECT-301/1237_firmware-update-durchfuhren) automatisch. Das Panel liest nur die Übersicht und löst keine Installation aus.
+
 ## Bediensperren ab 0.7.1
 
 Unter **Smart Control+ → Steckdosen → Bedienung sperren** stehen zwei unabhängige Einstellungen zur Verfügung.
@@ -29,13 +35,15 @@ Haken setzen oder entfernen, **Sperren prüfen** wählen, Gerätenamen und beide
 
 Der separate Admin-Befehl `fritz_smart_control_plus/plug_locks` prüft die Geräteidentität und den aktuellen Stand. Die Bestätigung gilt nur für das geprüfte Gerät und verfällt nach fünf Minuten. Der Schreibzugriff umfasst nur geänderte Felder `lockedDeviceLocalEnabled` und `lockedDeviceApiEnabled`. Das Panel prüft danach beide Sperren, den Schaltzustand und die Zeitschaltung. Bei unklarer Rückmeldung den Stand an der Box kontrollieren. Es wird kein zweiter Schreibversuch ausgelöst.
 
-## Steckdosen ab 0.7.0
+## Steckdosen
 
 Öffne **Smart Control+ → Steckdosen**. Die Auswahl zeigt einzeln verwaltete FRITZ!-Steckdosen der Box. Das Panel legt keine zusätzlichen Schalter oder Automationen an. Es lädt Details für die ausgewählte Steckdose beim Öffnen, Aktualisieren und Prüfen. Der Abruf kann DECT-Funkverkehr auslösen. Es gibt keine laufende Hintergrundabfrage für Steckdosen.
 
-- **Messwerte und Verlauf** zeigen die Angaben der Box. Die Uhrzeit bezeichnet den Abruf. Die Balken laufen von älteren zu neueren Werten. Die Stundenansicht zeigt Leistung in W, längere Zeiträume zeigen Energie je Intervall in kWh. Lücken stehen für fehlende Werte. Abhängig vom Gerät sind weniger Zeiträume verfügbar. Die Abschaltautomatik bei Standby oder Überlast ist nur lesbar.
+- **Messwerte und Verlauf** zeigen die Angaben der Box. Die Uhrzeit bezeichnet den Abruf. Die Balken laufen von älteren zu neueren Werten. Die Stundenansicht zeigt Leistung in W, längere Zeiträume zeigen Energie je Intervall in kWh. Lücken stehen für fehlende Werte. Abhängig vom Gerät sind weniger Zeiträume verfügbar. Für vorhandene Messpunkte zeigt das Panel den Mittelwert der Leistung oder die Summe der Energiewerte.
 - **Ein- oder Ausschalten** öffnet eine Vorschau. Erst die Bestätigung sendet einen einzelnen Schaltbefehl. Wenn die Anzeige verzögert reagiert, fragt die Integration den Zustand bis zu vier weitere Male ab. Der Schaltbefehl wird dabei nur einmal gesendet. Beim Ausschalten verlieren angeschlossene Geräte sofort den Strom.
 - **Wochenplan** enthält Schaltpunkte in Ortszeit der Box. Füge pro Zeitraum einen Ein- und einen Ausschaltpunkt hinzu. Bei Zeiten über Mitternacht den Folgetag wählen. Die Vorschau sortiert alle Punkte. Sie müssen sich auch über die Wochengrenze abwechseln.
+- **Täglich** schaltet einmal pro Tag ein und aus. Liegt die Ausschaltzeit vor der Einschaltzeit, endet der Zeitraum am Folgetag. **Intervall** wiederholt abwechselnd eine Ein- und eine Aus-Phase von jeweils 1 bis 720 Minuten.
+- **Abschaltautomatik** trennt angeschlossene Geräte vom Strom, wenn die Leistung für die angegebene Dauer unter dem Standby-Grenzwert liegt oder den Überlast-Grenzwert überschreitet. Überlast steht nur bei ausdrücklicher Unterstützung zur Auswahl. Wähle die Regel, gib Watt und Sekunden an (mindestens 20 Sekunden, danach in Zehnerschritten) und wähle **Regel prüfen**. Vergleiche Gerät und Werte vor **Regel speichern**. Unklare Regeln bleiben schreibgeschützt. Beachte die zulässige Last der Steckdose. Die Automatik ersetzt keine elektrische Schutzeinrichtung.
 - **Countdown** ist eine wiederkehrende Regel. Beispielsweise schaltet die Box nach jedem Einschalten nach 30 Minuten wieder aus. **Keine Zeitschaltung** deaktiviert den Timer. Speichern ersetzt die bisherige Zeitschaltung und kann den Schaltzustand sofort ändern. Andere oder unvollständig erkannte Zeitpläne lassen sich im Panel nicht ersetzen.
 
 Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszustand und den aktuellen Stand. Bei einer Abweichung die Daten neu laden. Nach dem Schreiben wird der Stand in der Box erneut gelesen. Bei unklarer Rückmeldung zuerst am Gerät und in der FRITZ!Box prüfen. Es gibt keinen automatischen zweiten Schreibversuch. Die Tests für die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) nutzen simulierte Steckdosen. Die Bestätigung an realen Geräten steht noch aus.
@@ -131,7 +139,9 @@ Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert 
 | Fenstererkennung | windowOpenMode | Zuordnung lesen und bestätigt ersetzen |
 | Bediensperren | onOffInterface | Lokal und über die Oberfläche getrennt wählbar |
 | Steckdosen | onOffInterface und timer | Schalten und Zeitschaltung getrennt bestätigen |
-| Verbrauch und Abschaltautomatik | multimeterInterface, statistics und onOffInterface | Lesen |
+| Verbrauch | multimeterInterface, statistics | Lesen |
+| Abschaltautomatik | onOffInterface | Regel separat prüfen und bestätigen |
+| Gerätefirmware | overview/devices | Lesen |
 
 Ab Home Assistant 2026.3 liegt das lokale Integrationssymbol im Ordner `brand`. Ältere Versionen zeigen eventuell ein Standardsymbol.
 

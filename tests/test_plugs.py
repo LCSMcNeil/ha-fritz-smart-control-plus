@@ -481,3 +481,129 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(api.Problem, "verification"):
                 await self.lock_commit(await self.lock_review())
             self.assertEqual(len(self.writes), count)
+
+    async def test_daily_and_rhythmic(self):
+        for t in (
+            {
+                "timerMode": "daily",
+                "daily": {"turnOn": {"time": 1439}, "turnOff": {"time": 0}},
+            },
+            {"timerMode": "rhythmic", "rhythmic": {"onTime": 720, "offTime": 1}},
+        ):
+            r = await self.review(timer=t)
+            self.assertEqual((await self.commit(r))["timer"], t)
+            self.assertEqual(self.writes[-1], {"timer": t})
+        for a, b in [(False, 1), (0, 0), (-1, 5), (100, 1440), (1.2, 10)]:
+            with self.assertRaises(api.Problem):
+                await self.review(
+                    timer={
+                        "timerMode": "daily",
+                        "daily": {"turnOn": {"time": a}, "turnOff": {"time": b}},
+                    }
+                )
+        for v in (0, -1, 721, True, 1.5):
+            with self.assertRaises(api.Problem):
+                await self.review(
+                    timer={
+                        "timerMode": "rhythmic",
+                        "rhythmic": {"onTime": v, "offTime": 1},
+                    }
+                )
+        self.assertEqual(len(self.writes), 2)
+
+    def modern(self):
+        value = self.relay.pop("standbyAutoTurnOff")
+        self.relay["autoTurnOff"] = dict(
+            value, type="standby", availableTypes=["standby", "overload"]
+        )
+        return dict(value, type="standby")
+
+    async def test_auto_standby_and_overload(self):
+        value = self.modern()
+        desired = dict(value, type="overload", powerThreshold=368000, duration=20)
+        r = await self.review(autoRule=desired)
+        self.assertEqual(r["before"], {"autoRule": value})
+        self.assertFalse(self.writes)
+
+        def apply(path, body=None):
+            if body is not None:
+                self.writes.append(deepcopy(body))
+                self.relay["autoTurnOff"].update(
+                    body["interfaces"]["onOffInterface"]["autoTurnOff"]
+                )
+                return
+            return self.box(path)
+
+        with patch.object(api, "session", return_value=nullcontext(apply)):
+            after = await self.commit(r)
+            self.assertEqual(after["autoConfig"]["value"], desired)
+            self.assertEqual(
+                self.writes,
+                [{"interfaces": {"onOffInterface": {"autoTurnOff": desired}}}],
+            )
+            with self.assertRaises(api.Problem):
+                await self.commit(r)
+            disabled = dict(desired, enabled=False)
+            await self.commit(await self.review(autoRule=disabled))
+            self.assertEqual(len(self.writes), 2)
+
+    async def test_auto_legacy_only_standby(self):
+        rule = dict(self.relay["standbyAutoTurnOff"], powerThreshold=10)
+        with self.assertRaises(api.Problem):
+            await self.review(autoRule=dict(rule, type="overload"))
+        await self.commit(await self.review(autoRule=dict(rule, type="standby")))
+        self.assertEqual(
+            self.writes,
+            [{"interfaces": {"onOffInterface": {"standbyAutoTurnOff": rule}}}],
+        )
+
+    async def test_auto_bad_values_and_guards(self):
+        current = self.modern()
+        for change in (
+            {"duration": 10},
+            {"duration": 25},
+            {"duration": True},
+            {"powerThreshold": 9},
+            {"powerThreshold": 368001},
+            {"powerThreshold": 20.5},
+            {"powerThreshold": "10"},
+            {"type": "future"},
+            {"active": False},
+            {"enabled": 0},
+            {"enabled": False, "duration": 50},
+            {},
+        ):
+            with self.assertRaises(api.Problem):
+                await self.review(autoRule=dict(current, **change))
+        desired = dict(current, type="overload")
+        for obj, change in (
+            (self.relay, {"lockedDeviceApiEnabled": True}),
+            (self.relay, {"lockedDeviceLocalEnabled": None}),
+            (self.relay, {"standbyAutoTurnOff": {"enabled": False}}),
+            (self.relay["autoTurnOff"], {"availableTypes": ["standby"]}),
+            (self.relay["autoTurnOff"], {"availableTypes": None}),
+            (self.relay["autoTurnOff"], {"future": 1}),
+        ):
+            with patch.dict(obj, change), self.assertRaises(api.Problem):
+                await self.review(autoRule=desired)
+        with self.assertRaises(api.Problem):
+            await self.review(autoRule=desired, active=True)
+        for obj, change in (
+            (self.relay, {"active": True}),
+            (self.unit, {"timer": {}}),
+            (self.relay["autoTurnOff"], {"availableTypes": ["standby"]}),
+        ):
+            r = await self.review(autoRule=desired)
+            with patch.dict(obj, change), self.assertRaises(api.Problem):
+                await self.commit(r)
+        self.assertFalse(self.writes)
+
+    async def test_auto_unconfirmed_single_write(self):
+        for i, effect in enumerate(("timeout", "ignore", "timer", "relay"), 1):
+            self.effect = effect
+            rule = dict(
+                self.relay["standbyAutoTurnOff"], duration=30 + i * 10, type="standby"
+            )
+            with self.assertRaisesRegex(api.Problem, "verification"):
+                await self.commit(await self.review(autoRule=rule))
+            self.assertEqual(len(self.writes), i)

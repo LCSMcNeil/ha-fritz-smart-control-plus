@@ -16,6 +16,7 @@ window.plugWrites=0;
 window.lockWrites=0;
 const outlet={locks:{local:false,api:false},reason:"",revision:"r",active:true,timer:{timerMode:"disabled"},
  measurements:{power:0.625,energy:12.58,voltage:231.5,current:0.003},temperature:20.5,
+ autoConfig:{modes:["standby","overload"],value:{enabled:true,type:"standby",powerThreshold:250,duration:60}},
  automatic:{enabled:true,type:"standby",watts:2.5,seconds:60},
  history:{hour:{interval:10,values:[0,1.3,1.8,null,1.6,1.2,0.625]},day:{interval:900,values:[0.02,0.03,0.06]}}};
 const two="05:30-07:00, 17:00-21:30";
@@ -29,6 +30,10 @@ window.stored=0;window.activated=0;
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
+ case "firmware":return [
+ {name:"Test <A>",model:"Steckdose",version:"04.01",available:true,connected:true},
+ {name:"LangerName".repeat(12),model:"Demo",version:null,available:null,connected:false},
+ {name:"Test B",model:"Regler",version:"05.99",available:false,connected:true}];
  case "routers":return {one:"Demo"};
  case "plugs":return {one:"Demo <A>",two:"UngewöhnlichLangerName".repeat(4)};
  case "plug_read":return structuredClone(m.uid==="one"?outlet:{...outlet,reason:"locked",locks:{local:true,api:true}});
@@ -46,9 +51,9 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
    if(m.uid!=="one"||m.name!=="Demo <A>"||m.revision!=="r")throw Error();
    next=structuredClone(m.draft);
    const k=Object.keys(next)[0];
-   return {ticket:"socket",before:{[k]:outlet[k]},after:next};
+   return {ticket:"socket",before:{[k]:k==="autoRule"?outlet.autoConfig.value:outlet[k]},after:next};
  }
- case "plug_commit":if(m.ticket!=="socket"||m.confirm!==true||m.draft)throw Error();plugWrites++;Object.assign(outlet,next);return structuredClone(outlet);
+ case "plug_commit":if(m.ticket!=="socket"||m.confirm!==true||m.draft)throw Error();plugWrites++;if(next.autoRule){outlet.autoConfig.value=next.autoRule;outlet.automatic={...next.autoRule,watts:next.autoRule.powerThreshold/100,seconds:next.autoRule.duration}}else Object.assign(outlet,next);return structuredClone(outlet);
  case "rooms":return {a:"Badezimmer",b:"Ein langer Name zum Prüfen der Zeilenumbrüche"};
  case "window_read":return m.uid==="b"?{...statusOf([0]),reason:"offline"}:statusOf(picked);
  case "window_review":if(m.uid!=="a"||m.revision!=="test"||m.draft.mode!==summary(m.draft.selected).mode)throw Error();next=m.draft.selected;return {ticket:"contacts",before:summary(picked),after:summary(next)};
@@ -271,6 +276,34 @@ def test(browser, width, height):
     assert "15 Min." in page.locator("dialog").inner_text()
     click("commit")
     assert page.evaluate("plugWrites") == 3
+    click("editAuto")
+    assert page.locator('[data-a="switchPlug"]').is_disabled()
+    page.locator('[data-key="auto-type"]').select_option("overload")
+    page.locator('[data-key="auto-powerThreshold"]').fill("35.26")
+    page.locator('[data-key="auto-duration"]').fill("25")
+    click("reviewAuto")
+    assert not page.locator("dialog").count()
+    page.locator('[data-key="auto-duration"]').fill("40")
+    click("reviewAuto")
+    assert "Überlast über 35,26 W für 40 s" in page.locator("dialog").inner_text()
+    click("cancel")
+    assert page.evaluate("plugWrites") == 3
+    click("reviewAuto")
+    click("commit")
+    assert page.evaluate("plugWrites") == 4
+    check()
+    page.locator('[data-key="timerMode"]').select_option("daily")
+    page.locator('[data-key="daily-turnOn"]').fill("23:45")
+    page.locator('[data-key="daily-turnOff"]').fill("00:10")
+    click("review")
+    assert "00:10 am Folgetag" in page.locator("dialog").inner_text()
+    click("commit")
+    page.locator('[data-key="timerMode"]').select_option("rhythmic")
+    page.locator('[data-key="rhythm-onTime"]').fill("15")
+    click("review")
+    assert "15 Min. ein" in page.locator("dialog").inner_text()
+    click("commit")
+    check()
     for status, note in (
         ("missing", "keine Zeitplandaten"),
         ("additional", "zusätzliche Einstellungen"),
@@ -283,11 +316,25 @@ def test(browser, width, height):
         assert page.locator('[data-key="timerMode"]').count() == 0
         assert page.locator('[data-a="switchPlug"]').is_enabled()
         check()
-    assert page.evaluate("plugWrites") == 3
+    assert page.evaluate("plugWrites") == 6
     page.locator('[data-key="item"]').select_option("two")
     assert page.locator('[data-a="switchPlug"]').count() == 0
     assert page.locator('[data-key="timerMode"]').count() == 0
     check()
+    click("plan")
+    assert page.locator(".day").count() == 7
+    check()
+    click("firmware")
+    assert page.locator(".inventory li").count() == 3
+    assert "Test <A>" in page.locator(".inventory").inner_text()
+    assert "Update-Info fehlt" in page.locator(".inventory").inner_text()
+    assert "1 mit Update" in page.locator(".inventory").inner_text()
+    assert page.locator('[data-key="item"]').count() == 0
+    check()
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/firmware-{width}.png")
+    click("refreshFirmware")
+    assert page.locator(".inventory li").count() == 3
     click("plan")
     assert page.locator(".day").count() == 7
     check()
