@@ -21,6 +21,52 @@ EMPTY = {
 RECHECK_DELAYS = (0.4, 1, 2, 3)
 
 
+def rule_diagnosis(timer_data, relay, status):
+    """Only expose recognised switch settings. Never return arbitrary device data."""
+
+    def fields(obj, allowed):
+        if not isinstance(obj, dict):
+            return "invalid"
+        result = {}
+        for key, value in obj.items():
+            if key not in allowed:
+                result["other"] = True
+            elif key in ("sunrise", "sunset"):
+                result[key] = fields(value, {"enabled", "turnOn", "turnOff"})
+            elif key in ("turnOn", "turnOff"):
+                result[key] = fields(value, {"mode", "fixedTime", "offsetTime"})
+            elif key == "availableTypes" and isinstance(value, list):
+                result[key] = [
+                    v if v in ("standby", "overload") else "other" for v in value[:4]
+                ]
+            elif key in ("type", "mode"):
+                result[key] = (
+                    value
+                    if value
+                    in ("standby", "overload", "nextSunEvent", "fixed", "offset")
+                    else "other"
+                )
+            elif type(value) in (bool, int):
+                result[key] = value
+            else:
+                result[key] = "invalid"
+        return result
+
+    report = {}
+    if isinstance(timer_data, dict) and "astronomic" in timer_data:
+        report["astronomic"] = fields(timer_data["astronomic"], {"sunrise", "sunset"})
+    for label, source in (("unit", relay), ("overview", status)):
+        report[label] = {
+            key: fields(
+                source[key],
+                {"type", "availableTypes", "enabled", "duration", "powerThreshold"},
+            )
+            for key in ("autoTurnOff", "standbyAutoTurnOff")
+            if key in source
+        }
+    return report
+
+
 def timer_info(data):
     """Report only known field names and modes, never raw values or identifiers."""
     if data is None:
@@ -355,6 +401,9 @@ def read(call, uid, name):
         "lockGuard": windows.revision([uid, name, unchanged, unit.get("timer")]),
         "automatic": automatic(relay),
         "autoConfig": auto,
+        "diagnosis": rule_diagnosis(unit.get("timer"), relay, status)
+        if schedule is None or auto is None
+        else None,
         "autoGuard": windows.revision(
             [
                 uid,

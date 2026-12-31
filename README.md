@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.8.0 · Testversion für Home Assistant ab 2025.10**
+**0.8.1 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 

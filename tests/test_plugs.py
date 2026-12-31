@@ -163,6 +163,29 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["measurements"], {})
         self.assertNotIn("hour", result["history"])
 
+    async def test_diagnosis_limits_fields_and_does_not_unlock_rules(self):
+        self.unit["timer"]["astronomic"] = {
+            "sunset": {"turnOff": {"mode": "PRIVATE"}, "enabled": False},
+            "PRIVATE": "PRIVATE",
+        }
+        self.relay["autoTurnOff"] = {
+            "availableTypes": ["standby", "PRIVATE"],
+            "enabled": False,
+            "PRIVATE": 42,
+        }
+        self.row["interfaces"] = {"onOffInterface": {"autoTurnOff": {"enabled": True}}}
+        result = await self.op("plug_read")
+        self.assertIsNone(result["timer"])
+        self.assertIsNone(result["autoConfig"])
+        self.assertNotIn("PRIVATE", str(result))
+        info = result["diagnosis"]
+        self.assertIs(info["astronomic"]["sunset"]["enabled"], False)
+        self.assertIs(info["overview"]["autoTurnOff"]["enabled"], True)
+        self.assertEqual(
+            info["unit"]["autoTurnOff"]["availableTypes"], ["standby", "other"]
+        )
+        self.assertFalse(self.writes)
+
     async def test_confirm_single_target(self):
         r = await self.review(active=True)
         self.assertEqual(r["before"], {"active": False})

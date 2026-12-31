@@ -1,5 +1,9 @@
 # FRITZ!Smart Control Plus
 
+## 0.8.1 · Prüfversion
+
+- Die Steckdosenansicht erklärt, wenn die Box zusätzliche Sonnenzeiten meldet. Bei gesperrten Regeln liefert die Admin-Abfrage eine begrenzte Diagnose der bekannten Zeit- und Abschaltfelder. Sie ändert keine Einstellungen.
+
 ## 0.8.0 · Prüfversion
 
 - **Firmware** zeigt pro Gerät Modell, Version, Erreichbarkeit und den Update-Status der Box. Fehlende Angaben werden ausdrücklich gekennzeichnet. Die Ansicht startet keine Updates.

@@ -126,6 +126,10 @@ const describePlug = ({ active, timer, timerInfo, autoRule }) => {
       ? `${autoRule.type === "standby" ? "Standby unter" : "Überlast über"} ${measure(autoRule.powerThreshold / 100, "W")} für ${autoRule.duration} s`
       : "Abschaltautomatik aus";
   if (typeof active === "boolean") return onOff(active);
+  if (!timer && timerInfo?.fields?.includes("astronomic"))
+    return timerInfo.mode === "disabled"
+      ? "Die Zeitschaltung ist aus. Die Box meldet zusätzliche Einstellungen für Sonnenaufgang oder Sonnenuntergang."
+      : "Die Box meldet zusätzliche Einstellungen für Sonnenaufgang oder Sonnenuntergang.";
   if (!timer) return timerNotes[timerInfo?.status] || "In der FRITZ!Box prüfen";
   if (timer.timerMode === "disabled") return "Keine Zeitschaltung";
   if (timer.timerMode === "weekly")
@@ -257,7 +261,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.8.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.8.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
