@@ -2,6 +2,7 @@
 
 import json
 from math import isfinite
+from time import sleep
 
 from . import api, templates, windows
 
@@ -15,6 +16,34 @@ EMPTY = {
     "weekly": [],
     "countdown": {},
 }
+
+RECHECK_DELAYS = (0.4, 1, 2, 3)
+
+
+def timer_info(data):
+    """Report only known field names and modes, never raw values or identifiers."""
+    if data is None:
+        return {"status": "missing"}
+    if not isinstance(data, dict):
+        return {"status": "invalid"}
+    mode = data.get("timerMode")
+    if mode not in (*EMPTY, "disabled"):
+        return {"status": "unsupported" if mode else "invalid"}
+    if mode not in ("disabled", "weekly", "countdown"):
+        return {"status": "unsupported", "mode": mode}
+    extra = []
+    for key in data:
+        if key in ("timerMode", mode):
+            continue
+        try:
+            timer({"timerMode": "disabled", key: data[key]}, reading=True)
+        except api.Problem:
+            extra.append(key if key in EMPTY else "other")
+    return {
+        "status": "additional" if extra else "invalid",
+        "mode": mode,
+        "fields": sorted(set(extra)),
+    }
 
 
 def single(u):
@@ -222,7 +251,24 @@ def read(call, uid, name):
         "reason": reason,
         "active": active,
         "timer": schedule,
+        "timerInfo": timer_info(unit.get("timer")) if schedule is None else None,
         "revision": windows.revision(guard),
+        "switchGuard": windows.revision(
+            [
+                uid,
+                name,
+                unit.get("timer"),
+                locks,
+                {
+                    k: relay.get(k)
+                    for k in (
+                        *LOCK_FIELDS.values(),
+                        "autoTurnOff",
+                        "standbyAutoTurnOff",
+                    )
+                },
+            ]
+        ),
         "locks": locks,
         "lockGuard": windows.revision([uid, name, unchanged, unit.get("timer")]),
         "automatic": automatic(relay),
@@ -263,6 +309,22 @@ def prepare(cfg, uid, name, revision, draft):
     return {"revision": revision, "before": {k: current[k] for k in after}}, after
 
 
+def verify_switch(call, uid, name, before, desired):
+    """Only poll reads while the relay or the two views are catching up."""
+    for delay in (0, *RECHECK_DELAYS):
+        if delay:
+            sleep(delay)
+        after = read(call, uid, name)
+        if (
+            after["reason"] not in ("", "state")
+            or after["switchGuard"] != before["switchGuard"]
+        ):
+            break
+        if not after["reason"] and after["active"] is desired:
+            return after
+    raise api.Problem("verification")
+
+
 def save(cfg, uid, name, old, new):
     path = "configuration/units/" + templates.valid_id(uid)
     with api.session(cfg) as call:
@@ -272,12 +334,14 @@ def save(cfg, uid, name, old, new):
         body = {"interfaces": {"onOffInterface": change}} if switching else change
         try:
             call(path, body)
+            if switching:
+                return verify_switch(call, uid, name, before, change["active"])
             after = read(call, uid, name)
             if (
                 after["reason"]
                 or any(after[k] != v for k, v in change.items())
                 or after["automatic"] != before["automatic"]
-                or (switching and after["timer"] != before["timer"])
+                or after["locks"] != before["locks"]
             ):
                 raise api.Problem("verification")
             return after

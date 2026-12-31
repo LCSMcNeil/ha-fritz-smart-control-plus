@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.7.2 · Prüfversion
+
+- Das Menü heißt **Smart Control+**. Wochenplan, Fenster, Vorlagen und Steckdosen bleiben über den bisherigen Link erreichbar.
+- Nach dem Schalten prüft die Integration verzögerte Rückmeldungen erneut. Sie sendet den Schaltbefehl nur einmal und prüft auch bisher unbekannte Zeitplaneinstellungen auf Änderungen.
+- Bei fehlenden, unvollständigen oder nicht unterstützten Zeitplandaten erklärt das Panel, warum sich die Zeitschaltung nicht bearbeiten lässt.
+
 ## 0.7.1 · Prüfversion
 
 - Beide Bediensperren einer einzelnen Steckdose lassen sich getrennt ansehen und ändern. Der Dialog zeigt vor der Bestätigung den Gerätenamen und die bisherigen und neuen Werte.

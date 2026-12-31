@@ -85,6 +85,7 @@ def test(browser, width, height):
         page.locator(f'[data-a="{a}"]').click()
 
     def check():
+        assert page.locator("header h1").inner_text() == "Smart Control+"
         assert page.locator("main").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         assert page.evaluate("writes") == 0
 
@@ -269,6 +270,19 @@ def test(browser, width, height):
     click("review")
     assert "15 Min." in page.locator("dialog").inner_text()
     click("commit")
+    assert page.evaluate("plugWrites") == 3
+    for status, note in (
+        ("missing", "keine Zeitplandaten"),
+        ("additional", "zusätzliche Einstellungen"),
+        ("invalid", "unvollständig"),
+        ("unsupported", "nur in der FRITZ!Box"),
+    ):
+        page.evaluate("s=>{outlet.timer=null;outlet.timerInfo={status:s}}", status)
+        click("refreshPlug")
+        assert note in page.locator(".plugs").inner_text()
+        assert page.locator('[data-key="timerMode"]').count() == 0
+        assert page.locator('[data-a="switchPlug"]').is_enabled()
+        check()
     assert page.evaluate("plugWrites") == 3
     page.locator('[data-key="item"]').select_option("two")
     assert page.locator('[data-a="switchPlug"]').count() == 0

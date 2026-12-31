@@ -1,12 +1,12 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.7.1 · Testversion für Home Assistant ab 2025.10**
+**0.7.2 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
-## Heizpläne in der Seitenleiste
+## Smart Control+ in der Seitenleiste
 
-Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren sichtbar. **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** bleibt als bisheriger Dialog erhalten. Es sind keine Dashboard-Ressourcen einzutragen.
+Die Ansicht **Smart Control+** unter `/fritz-heizplan` ist für Administratoren sichtbar. **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** bleibt als bisheriger Dialog erhalten. Es sind keine Dashboard-Ressourcen einzutragen.
 
 1. Regler wählen. Orange Balken zeigen Komfortzeiten in der Ortszeit der Box. Alle Lücken sind Eco. Wähle einen Tag, um Zeiten in Viertelstunden einzustellen. Mit **24:00** endet ein Zeitfenster um Mitternacht.
 2. **Tag kopieren** ersetzt im Entwurf die Zeiten aller ausgewählten Tage. Eco, Komfort und der optionale adaptive Heizbeginn gelten für den ganzen Wochenplan.
@@ -20,7 +20,7 @@ Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei ein
 
 ## Bediensperren ab 0.7.1
 
-Unter **Heizpläne → Steckdosen → Bedienung sperren** stehen zwei unabhängige Einstellungen zur Verfügung.
+Unter **Smart Control+ → Steckdosen → Bedienung sperren** stehen zwei unabhängige Einstellungen zur Verfügung.
 
 - **Taste am Gerät** sperrt das lokale Schalten.
 - **Benutzeroberfläche und API** sperrt das manuelle Schalten über die Box und angebundene Anwendungen. Die Verwaltung der Sperren bleibt für Administratoren verfügbar, sofern die Box die Änderung zulässt.
@@ -31,10 +31,10 @@ Der separate Admin-Befehl `fritz_smart_control_plus/plug_locks` prüft die Gerä
 
 ## Steckdosen ab 0.7.0
 
-Öffne **Heizpläne → Steckdosen**. Die Auswahl zeigt einzeln verwaltete FRITZ!-Steckdosen der Box. Das Panel legt keine zusätzlichen Schalter oder Automationen an. Es lädt Details für die ausgewählte Steckdose beim Öffnen, Aktualisieren und Prüfen. Der Abruf kann DECT-Funkverkehr auslösen. Es gibt keine laufende Hintergrundabfrage für Steckdosen.
+Öffne **Smart Control+ → Steckdosen**. Die Auswahl zeigt einzeln verwaltete FRITZ!-Steckdosen der Box. Das Panel legt keine zusätzlichen Schalter oder Automationen an. Es lädt Details für die ausgewählte Steckdose beim Öffnen, Aktualisieren und Prüfen. Der Abruf kann DECT-Funkverkehr auslösen. Es gibt keine laufende Hintergrundabfrage für Steckdosen.
 
 - **Messwerte und Verlauf** zeigen die Angaben der Box. Die Uhrzeit bezeichnet den Abruf. Die Balken laufen von älteren zu neueren Werten. Die Stundenansicht zeigt Leistung in W, längere Zeiträume zeigen Energie je Intervall in kWh. Lücken stehen für fehlende Werte. Abhängig vom Gerät sind weniger Zeiträume verfügbar. Die Abschaltautomatik bei Standby oder Überlast ist nur lesbar.
-- **Ein- oder Ausschalten** öffnet eine Vorschau. Erst die Bestätigung sendet einen einzelnen Schaltbefehl. Beim Ausschalten verlieren angeschlossene Geräte sofort den Strom.
+- **Ein- oder Ausschalten** öffnet eine Vorschau. Erst die Bestätigung sendet einen einzelnen Schaltbefehl. Wenn die Anzeige verzögert reagiert, fragt die Integration den Zustand bis zu vier weitere Male ab. Der Schaltbefehl wird dabei nur einmal gesendet. Beim Ausschalten verlieren angeschlossene Geräte sofort den Strom.
 - **Wochenplan** enthält Schaltpunkte in Ortszeit der Box. Füge pro Zeitraum einen Ein- und einen Ausschaltpunkt hinzu. Bei Zeiten über Mitternacht den Folgetag wählen. Die Vorschau sortiert alle Punkte. Sie müssen sich auch über die Wochengrenze abwechseln.
 - **Countdown** ist eine wiederkehrende Regel. Beispielsweise schaltet die Box nach jedem Einschalten nach 30 Minuten wieder aus. **Keine Zeitschaltung** deaktiviert den Timer. Speichern ersetzt die bisherige Zeitschaltung und kann den Schaltzustand sofort ändern. Andere oder unvollständig erkannte Zeitpläne lassen sich im Panel nicht ersetzen.
 
@@ -42,7 +42,7 @@ Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszu
 
 ## Fensterzuordnung ab 0.6.0
 
-Öffne **Heizpläne → Fenster** und wähle einen Einzelregler. Links bzw. oben steht die aktuell gemeldete Zuordnung. **Intern** verwendet die Erkennung eines Temperaturabfalls. **Externe Kontakte** ersetzt diese Erkennung durch die gewählten Fenster- oder Türkontakte. Für weitere Regler den Vorgang einzeln wiederholen.
+Öffne **Smart Control+ → Fenster** und wähle einen Einzelregler. Links bzw. oben steht die aktuell gemeldete Zuordnung. **Intern** verwendet die Erkennung eines Temperaturabfalls. **Externe Kontakte** ersetzt diese Erkennung durch die gewählten Fenster- oder Türkontakte. Für weitere Regler den Vorgang einzeln wiederholen.
 
 1. Wähle einen oder mehrere Kontakte aus der Liste des Reglers. **Zuordnung prüfen** vergleicht den Entwurf mit dem Stand in der Box.
 2. Vergleiche Regler und alle Namen. **Zuordnung speichern** ersetzt die Auswahl nach einer erneuten Prüfung. Bereits geöffnete Fenster können sofort Einfluss auf die Heizung haben.

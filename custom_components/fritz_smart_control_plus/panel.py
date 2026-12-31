@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, plugs, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.7.1/panel.js"
+URL = "/fritz-smart-control-plus/0.7.2/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -30,8 +30,8 @@ async def register(hass):
         frontend_url_path="fritz-heizplan",
         webcomponent_name="fritz-heat-week",
         module_url=URL,
-        sidebar_title="Heizpläne",
-        sidebar_icon="mdi:calendar-clock",
+        sidebar_title="Smart Control+",
+        sidebar_icon="mdi:home-automation",
         require_admin=True,
         embed_iframe=False,
     )

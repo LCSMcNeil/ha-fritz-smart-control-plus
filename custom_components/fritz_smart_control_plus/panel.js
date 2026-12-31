@@ -112,9 +112,15 @@ const hhmm = (minute) =>
   [Math.floor(minute / 60) % 24, minute % 60]
     .map((v) => String(v).padStart(2, "0"))
     .join(":");
-const describePlug = ({ active, timer }) => {
+const timerNotes = {
+  missing: "Die FRITZ!Box liefert keine Zeitplandaten.",
+  invalid: "Die Zeitplandaten sind unvollständig oder widersprüchlich.",
+  additional: "Die FRITZ!Box meldet zusätzliche Einstellungen. Bitte dort bearbeiten.",
+  unsupported: "Diese Art der Zeitschaltung lässt sich nur in der FRITZ!Box bearbeiten.",
+};
+const describePlug = ({ active, timer, timerInfo }) => {
   if (typeof active === "boolean") return onOff(active);
-  if (!timer) return "In der FRITZ!Box prüfen";
+  if (!timer) return timerNotes[timerInfo?.status] || "In der FRITZ!Box prüfen";
   if (timer.timerMode === "disabled") return "Keine Zeitschaltung";
   if (timer.timerMode === "weekly")
     return timer.weekly
@@ -232,7 +238,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.7.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.7.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -846,7 +852,7 @@ class HeatWeek extends HTMLElement {
     <p>${auto}</p>${plot(history, this.period)}</section>
     <section class="card">${this.lockEditor()}
     <h2>Zeitschaltung</h2>
-    ${this.locksDirty ? "<small>Bitte zuerst die Sperren speichern oder verwerfen.</small>" : !this.draft || reason ? `<p>${describePlug({ timer: this.plug.timer })}</p><small>Bearbeitung nicht verfügbar. Bestehende Regeln bleiben erhalten.</small>` : this.timerEditor()}
+    ${this.locksDirty ? "<small>Bitte zuerst die Sperren speichern oder verwerfen.</small>" : !this.draft || reason ? `<p>${describePlug({ timer: this.plug.timer, timerInfo: this.plug.timerInfo })}</p><small>Bearbeitung nicht verfügbar. Bestehende Regeln bleiben erhalten.</small>` : this.timerEditor()}
     </section></div>`;
   }
   timerEditor() {
@@ -1076,9 +1082,6 @@ class HeatWeek extends HTMLElement {
   }
   render(focus) {
     const plugTab = this.tab === "plugs";
-    this.shadowRoot.querySelector("h1").textContent = plugTab
-      ? "Steckdosen"
-      : "Heizpläne";
     const plan = this.tab !== "templates";
     const list = plan ? this.rooms : this.templates;
     const options = Object.entries(list || {}).map(([id, name], _, all) => [

@@ -88,6 +88,7 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         self.writes = []
         self.effect = "normal"
         self.reads = 0
+        self.sleep = self.enterContext(patch.object(plugs, "sleep"))
         self.enterContext(
             patch.object(api, "session", return_value=nullcontext(self.box))
         )
@@ -300,6 +301,57 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(api.Problem, "verification"):
                 await self.commit(await self.review(active=True))
             self.assertEqual(len(self.writes), i)
+        self.assertEqual(self.sleep.call_count, len(plugs.RECHECK_DELAYS))
+
+    async def test_delayed_switch_with_disagreeing_overview(self):
+        self.effect = "ignore"
+        self.row["interfaces"] = {"onOffInterface": {"active": False}}
+
+        def advance(_):
+            if self.relay["active"]:
+                self.row["interfaces"]["onOffInterface"]["active"] = True
+            self.relay["active"] = True
+
+        self.sleep.side_effect = advance
+        result = await self.commit(await self.review(active=True))
+        self.assertIs(result["active"], True)
+        self.assertEqual(self.sleep.call_count, 2)
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_unrecognized_timer_change_stops_verification(self):
+        self.unit["timer"] = {"timerMode": "calendar", "calendar": {"name": "a"}}
+        self.effect = "timer"
+        with self.assertRaisesRegex(api.Problem, "verification"):
+            await self.commit(await self.review(active=True))
+        self.sleep.assert_not_called()
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_lock_change_during_switch(self):
+        self.effect = "ignore"
+        self.sleep.side_effect = lambda _: self.relay.update(
+            active=True, lockedDeviceLocalEnabled=True
+        )
+        with self.assertRaisesRegex(api.Problem, "verification"):
+            await self.commit(await self.review(active=True))
+        self.sleep.assert_called_once()
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_timer_info_is_redacted_and_read_only(self):
+        for raw, status in (
+            (None, "missing"),
+            ({"timerMode": "weekly", "weekly": []}, "invalid"),
+            ({"timerMode": "calendar", "calendar": {"name": "PRIVATE"}}, "unsupported"),
+            ({"timerMode": "PRIVATE"}, "unsupported"),
+            ({"timerMode": "disabled", "PRIVATE": "value"}, "additional"),
+        ):
+            self.unit["timer"] = raw
+            result = await self.op("plug_read")
+            self.assertEqual(result["timerInfo"]["status"], status)
+            self.assertIsNone(result["timer"])
+            self.assertNotIn("PRIVATE", str(result))
+            with self.assertRaises(api.Problem):
+                await self.review(timer={"timerMode": "disabled"})
+        self.assertFalse(self.writes)
 
     async def test_wrong_ticket_type_or_confirmation(self):
         for op, confirm in (("window_commit", True), ("plug_commit", False)):
