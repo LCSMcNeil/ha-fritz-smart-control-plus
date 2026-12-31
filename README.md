@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.7.0 · Testversion für Home Assistant ab 2025.10**
+**0.7.1 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -17,6 +17,17 @@ Die neue Ansicht **Heizpläne** unter `/fritz-heizplan` ist für Administratoren
 7. **Vorlage aktivieren** prüft die gespeicherte Fassung und alle betroffenen Einzelregler. Erst **Jetzt aktivieren** ruft die Vorlage in der Box auf. Prüfe Zeiten, Regler und bei kombinierten Vorlagen auch die Sommerperiode. Nach dem Aufruf vergleicht die Integration den Stand in der Box. Das bestätigt keine physische Ventilstellung. Bei fehlender Bestätigung zuerst den Stand prüfen.
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
+
+## Bediensperren ab 0.7.1
+
+Unter **Heizpläne → Steckdosen → Bedienung sperren** stehen zwei unabhängige Einstellungen zur Verfügung.
+
+- **Taste am Gerät** sperrt das lokale Schalten.
+- **Benutzeroberfläche und API** sperrt das manuelle Schalten über die Box und angebundene Anwendungen. Die Verwaltung der Sperren bleibt für Administratoren verfügbar, sofern die Box die Änderung zulässt.
+
+Haken setzen oder entfernen, **Sperren prüfen** wählen, Gerätenamen und beide Werte vergleichen und **Sperren speichern** bestätigen. **Verwerfen** setzt den Entwurf zurück. Zum Rückgängigmachen die vorherige Auswahl wiederherstellen und erneut bestätigen. Bei widersprüchlichen oder fehlenden Sperrdaten bleibt die Bearbeitung gesperrt.
+
+Der separate Admin-Befehl `fritz_smart_control_plus/plug_locks` prüft die Geräteidentität und den aktuellen Stand. Die Bestätigung gilt nur für das geprüfte Gerät und verfällt nach fünf Minuten. Der Schreibzugriff umfasst nur geänderte Felder `lockedDeviceLocalEnabled` und `lockedDeviceApiEnabled`. Das Panel prüft danach beide Sperren, den Schaltzustand und die Zeitschaltung. Bei unklarer Rückmeldung den Stand an der Box kontrollieren. Es wird kein zweiter Schreibversuch ausgelöst.
 
 ## Steckdosen ab 0.7.0
 
@@ -118,6 +129,7 @@ Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert 
 | Ventilwerte | Lokaler Supportexport | Lesen |
 | Urlaub und Sommerbetrieb am Einzelregler | thermostatInterface | Schutzprüfung |
 | Fenstererkennung | windowOpenMode | Zuordnung lesen und bestätigt ersetzen |
+| Bediensperren | onOffInterface | Lokal und über die Oberfläche getrennt wählbar |
 | Steckdosen | onOffInterface und timer | Schalten und Zeitschaltung getrennt bestätigen |
 | Verbrauch und Abschaltautomatik | multimeterInterface, statistics und onOffInterface | Lesen |
 

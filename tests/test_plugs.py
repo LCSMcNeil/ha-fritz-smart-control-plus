@@ -44,6 +44,7 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             "active": False,
             "outletState": "valid",
             "lockedDeviceApiEnabled": False,
+            "lockedDeviceLocalEnabled": False,
             "standbyAutoTurnOff": {
                 "enabled": True,
                 "powerThreshold": 250,
@@ -108,6 +109,10 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             self.unit["timer"] = body["timer"]
         else:
             self.relay.update(body["interfaces"]["onOffInterface"])
+            if self.effect == "relay":
+                self.relay["active"] = not self.relay["active"]
+            if self.effect == "timer":
+                self.unit["timer"] = {"timerMode": "daily"}
 
     async def op(self, op, **kw):
         return await panel.handle(
@@ -302,3 +307,125 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(api.Problem):
                 await self.op(op, ticket=r["ticket"], confirm=confirm)
         self.assertFalse(self.writes)
+
+    async def lock_review(self, local=True, api_lock=True):
+        snapshot = await self.op("lock_read")
+        return await self.op(
+            "lock_review",
+            revision=snapshot["revision"],
+            draft={"api": api_lock, "local": local},
+        )
+
+    async def lock_commit(self, review):
+        return await self.op("lock_commit", confirm=True, ticket=review["ticket"])
+
+    async def test_locks_only(self):
+        for state in (True, False):
+            self.relay["active"] = state
+            for desired in (True, False):
+                review = await self.lock_review(desired, desired)
+                self.assertEqual(
+                    review["before"], {"local": not desired, "api": not desired}
+                )
+                self.assertIs(review["active"], state)
+                after = await self.lock_commit(review)
+                self.assertIs(after["active"], state)
+                self.assertEqual(after["locks"], review["after"])
+                self.assertEqual(
+                    self.writes[-1],
+                    {
+                        "interfaces": {
+                            "onOffInterface": {
+                                "lockedDeviceLocalEnabled": desired,
+                                "lockedDeviceApiEnabled": desired,
+                            }
+                        }
+                    },
+                )
+                with self.assertRaises(api.Problem):
+                    await self.lock_commit(review)
+        self.assertEqual(len(self.writes), 4)
+
+    async def test_single_lock_and_relay_guard(self):
+        await self.lock_commit(await self.lock_review(False, True))
+        self.assertEqual(
+            self.writes,
+            [{"interfaces": {"onOffInterface": {"lockedDeviceApiEnabled": True}}}],
+        )
+        with self.assertRaises(api.Problem):
+            await self.review(active=True)
+        await self.lock_commit(await self.lock_review(True, True))
+        self.assertEqual(
+            self.writes[-1],
+            {"interfaces": {"onOffInterface": {"lockedDeviceLocalEnabled": True}}},
+        )
+
+    async def test_invalid_lock_draft(self):
+        snapshot = await self.op("lock_read")
+        for draft in (
+            {"local": True},
+            {"local": True, "api": 1},
+            {"local": False, "api": False},
+            {"local": True, "api": True, "active": False},
+            {"api": True, "local": True, "timer": {}},
+        ):
+            with self.assertRaises(api.Problem):
+                await self.op("lock_review", revision=snapshot["revision"], draft=draft)
+        with self.assertRaises(api.Problem):
+            await self.review(locks={"local": True, "api": True})
+        self.assertFalse(self.writes)
+
+    async def test_changed_lock_target_or_state(self):
+        for obj, change in (
+            (self.relay, {"active": True}),
+            (self.relay, {"lockedDeviceLocalEnabled": None}),
+            (self.row, {"isConnected": False}),
+            (self.unit, {"timer": {}}),
+            (
+                self.row,
+                {"interfaces": {"onOffInterface": {"isLockedDeviceLocal": True}}},
+            ),
+            (self.relay, {"lockedDeviceApiEnabled": True}),
+        ):
+            review = await self.lock_review()
+            with patch.dict(obj, change), self.assertRaises(api.Problem):
+                await self.lock_commit(review)
+        self.rows.append(dict(self.row, UID="dup", name="demo"))
+        self.relay["lockedDeviceApiEnabled"] = True
+        with self.assertRaises(api.Problem):
+            await self.lock_review(False, False)
+        self.assertFalse(self.writes)
+
+    async def test_lock_ticket_binding(self):
+        for op, confirm, uid in (
+            ("plug_commit", True, "test 1"),
+            ("lock_commit", False, "test 1"),
+            ("lock_commit", True, "different"),
+        ):
+            review = await self.lock_review()
+            with self.assertRaises(api.Problem):
+                await panel.handle(
+                    self.hass,
+                    "tester",
+                    {
+                        "entry": "demo",
+                        "uid": uid,
+                        "name": "Demo",
+                        "op": op,
+                        "confirm": confirm,
+                        "ticket": review["ticket"],
+                    },
+                )
+        self.assertFalse(self.writes)
+
+    async def test_lock_readback_no_retry(self):
+        for count, effect in enumerate(("timeout", "ignore", "relay", "timer"), 1):
+            self.effect = effect
+            self.relay.update(
+                active=False,
+                lockedDeviceApiEnabled=False,
+                lockedDeviceLocalEnabled=False,
+            )
+            with self.assertRaisesRegex(api.Problem, "verification"):
+                await self.lock_commit(await self.lock_review())
+            self.assertEqual(len(self.writes), count)

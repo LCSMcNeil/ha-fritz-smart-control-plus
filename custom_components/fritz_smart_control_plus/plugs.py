@@ -142,6 +142,25 @@ def automatic(relay):
     return None
 
 
+LOCK_FIELDS = {"local": "lockedDeviceLocalEnabled", "api": "lockedDeviceApiEnabled"}
+
+
+def lock_state(relay, status):
+    """Treat missing configuration or contradictory lock reports as unknown."""
+    result = {}
+    for key, field in LOCK_FIELDS.items():
+        value = relay.get(field)
+        alias = "isLockedDevice" + key.capitalize()
+        if type(value) is not bool or any(
+            report.get(k, value) is not value
+            for report in (relay, status)
+            for k in (field, alias)
+        ):
+            return None
+        result[key] = value
+    return result
+
+
 def read(call, uid, name):
     path = "configuration/units/" + templates.valid_id(uid)
     overview = call("overview/units")
@@ -159,6 +178,7 @@ def read(call, uid, name):
     relay = interfaces.get("onOffInterface") or {}
     active = relay.get("active")
     status = (matches[0].get("interfaces") or {}).get("onOffInterface", {})
+    locks = lock_state(relay, status)
     reason = ""
     if (
         relay.get("state") != "valid"
@@ -170,13 +190,6 @@ def read(call, uid, name):
     ):
         reason, active = "state", None
     elif (
-        relay.get("lockedDeviceApiEnabled") is not False
-        or relay.get("isLockedDeviceApi", False) is not False
-        or status.get("isLockedDeviceApi", False) is not False
-        or status.get("lockedDeviceApiEnabled", False) is not False
-    ):
-        reason = "locked"
-    elif (
         not windows.normalized(name)
         or sum(
             windows.normalized(r.get("name")) == windows.normalized(name)
@@ -185,6 +198,13 @@ def read(call, uid, name):
         != 1
     ):
         reason = "names"
+    elif (
+        relay.get("lockedDeviceApiEnabled") is not False
+        or relay.get("isLockedDeviceApi", False) is not False
+        or status.get("isLockedDeviceApi", False) is not False
+        or status.get("lockedDeviceApiEnabled", False) is not False
+    ):
+        reason = "locked"
     try:
         schedule = timer(unit.get("timer"), reading=True)
     except api.Problem:
@@ -193,11 +213,18 @@ def read(call, uid, name):
     temp = interfaces.get("temperatureInterface") or {}
     celsius = temp.get("celsius")
     guard = [uid, name, relay, unit.get("timer")]
+    unchanged = {
+        k: v
+        for k, v in relay.items()
+        if k not in (*LOCK_FIELDS.values(), "isLockedDeviceApi", "isLockedDeviceLocal")
+    }
     return {
         "reason": reason,
         "active": active,
         "timer": schedule,
         "revision": windows.revision(guard),
+        "locks": locks,
+        "lockGuard": windows.revision([uid, name, unchanged, unit.get("timer")]),
         "automatic": automatic(relay),
         "measurements": {
             k: scale(meter.get(k))
@@ -251,6 +278,58 @@ def save(cfg, uid, name, old, new):
                 or any(after[k] != v for k, v in change.items())
                 or after["automatic"] != before["automatic"]
                 or (switching and after["timer"] != before["timer"])
+            ):
+                raise api.Problem("verification")
+            return after
+        except api.ERRORS:
+            raise api.Problem("verification") from None
+
+
+def validate_locks(snapshot, revision, draft):
+    if (
+        snapshot["reason"] not in ("", "locked")
+        or snapshot.get("locks") is None
+        or snapshot["revision"] != revision
+    ):
+        raise api.Problem("changed")
+    require(
+        isinstance(draft, dict)
+        and set(draft) == set(LOCK_FIELDS)
+        and all(type(value) is bool for value in draft.values())
+        and draft != snapshot["locks"]
+    )
+    return dict(draft)
+
+
+def prepare_locks(cfg, uid, name, revision, draft):
+    snapshot = inspect(cfg, uid, name)
+    desired = validate_locks(snapshot, revision, draft)
+    return {
+        "revision": revision,
+        "before": snapshot["locks"],
+        "active": snapshot["active"],
+    }, desired
+
+
+def save_locks(cfg, uid, name, old, new):
+    """One explicit update. Never send active, timers or lock aliases."""
+    path = "configuration/units/" + templates.valid_id(uid)
+    with api.session(cfg) as call:
+        before = read(call, uid, name)
+        desired = validate_locks(before, old["revision"], new)
+        patch = {
+            field: desired[key]
+            for key, field in LOCK_FIELDS.items()
+            if desired[key] != before["locks"][key]
+        }
+        try:
+            call(path, {"interfaces": {"onOffInterface": patch}})
+            after = read(call, uid, name)
+            if (
+                after["reason"] not in ("", "locked")
+                or after.get("locks") != desired
+                or after["active"] is not before["active"]
+                or after["lockGuard"] != before["lockGuard"]
             ):
                 raise api.Problem("verification")
             return after

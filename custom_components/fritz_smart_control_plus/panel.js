@@ -92,10 +92,14 @@ function detection({ mode, names }) {
     .map((name) => `<span class="tag">${esc(name)}</span>`)
     .join("")}</div>`;
 }
+const lockLabels = {
+  local: "Taste am Gerät",
+  api: "Benutzeroberfläche und API",
+};
 const plugReasons = {
   offline: "Steckdose nicht erreichbar. Zum Aktualisieren erneut abrufen.",
   locked:
-    "Schalten gesperrt oder Freigabe fehlt. In der FRITZ!Box die Sperre für die Bedienung über die Benutzeroberfläche prüfen.",
+    "Manuelles Schalten über die Benutzeroberfläche ist gesperrt oder die Freigabe fehlt.",
   state: "Schaltzustand oder Relais nicht eindeutig. Bitte an der Box prüfen.",
   names: "Gerätename nicht eindeutig. Bitte in der FRITZ!Box prüfen.",
 };
@@ -168,7 +172,8 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 @media(max-width:720px){.windows{grid-template-columns:minmax(0,1fr);gap:12px}}
 .plugs{grid-template-columns:repeat(2,minmax(0,1fr))}
 .plugs .card{grid-template-columns:minmax(0,1fr)}
-.plugs input{font:inherit;font-size:16px;min-height:44px;width:100%;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--paper);color:inherit;padding:5px}
+.locks legend{font-size:19px;font-weight:700;padding:0 0 8px}.locks .adapt{display:flex;align-items:center;gap:12px;margin-bottom:8px}.locks:disabled{opacity:.6}.locks input{width:21px;height:21px;flex-shrink:0;accent-color:var(--accent)}
+.plugs input:not([type=checkbox]){font:inherit;font-size:16px;min-height:44px;width:100%;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--paper);color:inherit;padding:5px}
 .meters,.event{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .meters>div{background:var(--bg);border-radius:12px;padding:10px}
 .meters strong{font-size:19px;display:block}
@@ -227,7 +232,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.7.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Heizpläne</h1><small>FRITZ!Smart Control Plus · 0.7.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -257,15 +262,28 @@ class HeatWeek extends HTMLElement {
   }
   call(op, extra = {}) {
     return this.ha.callWS({
-      type: "fritz_smart_control_plus/week",
+      type: op.startsWith("lock_")
+        ? "fritz_smart_control_plus/plug_locks"
+        : "fritz_smart_control_plus/week",
       op,
       ...(this.entry ? { entry: this.entry } : {}),
       ...extra,
     });
   }
+  get locksDirty() {
+    return (
+      !!this.plug?.locks &&
+      ["local", "api"].some((k) => this.plug.locks[k] !== this.lockDraft[k])
+    );
+  }
+  get timerDirty() {
+    return (
+      !!this.plug &&
+      JSON.stringify(this.draft) !== JSON.stringify(this.plug.timer)
+    );
+  }
   get dirty() {
-    if (this.plug)
-      return JSON.stringify(this.draft) !== JSON.stringify(this.plug.timer);
+    if (this.plug) return this.locksDirty || this.timerDirty;
     if (this.windows)
       return (
         this.base.mode !== this.draft.mode ||
@@ -364,6 +382,11 @@ class HeatWeek extends HTMLElement {
       return;
     }
     this.notice = this.error = "";
+    if (this.plug && ["lock-local", "lock-api"].includes(k)) {
+      this.lockDraft[k.slice(5)] = el.checked;
+      this.render(k);
+      return;
+    }
     if (this.plug) return this.changePlug(k, v);
     if (this.windows) {
       if (k === "internal" || k === "external") {
@@ -433,6 +456,9 @@ class HeatWeek extends HTMLElement {
         if (this.leave()) this.load("item");
         return;
       }
+      if (a === "reviewLocks" && this.locksDirty && !this.timerDirty)
+        return this.submit("locks");
+      if (a === "discardLocks") this.lockDraft = { ...this.plug.locks };
       if (a === "switchPlug" && !this.dirty && !this.plug.reason)
         return this.submit("switch");
       if (a === "discardPlug") this.draft = structuredClone(this.plug.timer);
@@ -540,7 +566,25 @@ class HeatWeek extends HTMLElement {
     this.busy = true;
     this.render();
     try {
-      if (this.plug && op !== "commit") {
+      if (this.plug && op === "locks") {
+        this.review = await this.call("lock_review", {
+          ...this.target,
+          revision: this.plug.revision,
+          draft: this.lockDraft,
+        });
+      } else if (this.plug && this.review?.locks && op === "commit") {
+        const { ticket } = this.review;
+        this.review = null;
+        this.setPlug(
+          await this.call("lock_commit", {
+            ...this.target,
+            ticket,
+            confirm: true,
+          }),
+        );
+        this.notice =
+          "Sperren gespeichert und geprüft. Schaltzustand unverändert.";
+      } else if (this.plug && op !== "commit") {
         this.review = await this.call("plug_review", {
           ...this.target,
           revision: this.plug.revision,
@@ -626,6 +670,9 @@ class HeatWeek extends HTMLElement {
         this.windows = this.base = this.draft = null;
       }
       this.error =
+        (op === "locks" && e.code === "invalid"
+          ? "Bitte die Auswahl der Sperren prüfen."
+          : null) ||
         (this.tab === "plugs" && e.code === "invalid"
           ? "Bitte Minuten, doppelte Zeiten und den Wechsel zwischen Ein und Aus prüfen."
           : null) ||
@@ -694,6 +741,7 @@ class HeatWeek extends HTMLElement {
   }
   setPlug(data) {
     this.plug = data;
+    this.lockDraft = { ...data.locks };
     this.period = Object.keys(plotNames).find((k) => data.history[k]);
     this.draft = structuredClone(data.timer);
     this.fetched = new Date().toLocaleTimeString("de-DE");
@@ -728,6 +776,8 @@ class HeatWeek extends HTMLElement {
     if ((key === "minutes" || key.startsWith("at-")) && !this.error) {
       this.wrap.querySelector('[data-a="switchPlug"]').disabled = this.dirty;
       this.wrap.querySelector(".draftHint").hidden = !this.dirty;
+      const controls = this.wrap.querySelector(".locks");
+      if (controls) controls.disabled = this.timerDirty;
       for (const action of ["discardPlug", "review"]) {
         this.wrap.querySelector('[data-a="' + action + '"]').disabled =
           !this.dirty;
@@ -735,6 +785,21 @@ class HeatWeek extends HTMLElement {
       return;
     }
     this.render(key);
+  }
+  lockEditor() {
+    if (!this.plug.locks || !["", "locked"].includes(this.plug.reason))
+      return "<small>Sperren nicht eindeutig bestätigt. Bitte in der FRITZ!Box prüfen.</small>";
+    return `<fieldset class="locks" ${this.timerDirty ? "disabled" : ""}>
+      <legend>Bedienung sperren</legend>
+      ${Object.entries(lockLabels)
+        .map(
+          ([k, label]) =>
+            `<label class="adapt"><input type="checkbox" data-key="lock-${k}" ${this.lockDraft[k] ? "checked" : ""}>${label}</label>`,
+        )
+        .join("")}
+      <small>Ein Haken sperrt das manuelle Schalten. Zeitpläne laufen weiter.</small>
+      ${this.locksDirty ? `<footer>${btn("discardLocks", "Verwerfen", "outline")}${btn("reviewLocks", "Sperren prüfen", "primary")}</footer>` : ""}
+    </fieldset>`;
   }
   plugEditor() {
     const {
@@ -779,8 +844,9 @@ class HeatWeek extends HTMLElement {
       )
       .join("")}</div>
     <p>${auto}</p>${plot(history, this.period)}</section>
-    <section class="card"><h2>Zeitschaltung</h2>
-    ${!this.draft || reason ? `<p>${describePlug({ timer: this.plug.timer })}</p><small>Bearbeitung nicht verfügbar. Bestehende Regeln bleiben erhalten.</small>` : this.timerEditor()}
+    <section class="card">${this.lockEditor()}
+    <h2>Zeitschaltung</h2>
+    ${this.locksDirty ? "<small>Bitte zuerst die Sperren speichern oder verwerfen.</small>" : !this.draft || reason ? `<p>${describePlug({ timer: this.plug.timer })}</p><small>Bearbeitung nicht verfügbar. Bestehende Regeln bleiben erhalten.</small>` : this.timerEditor()}
     </section></div>`;
   }
   timerEditor() {
@@ -834,6 +900,18 @@ class HeatWeek extends HTMLElement {
   }
   plugDialog() {
     const { before, after } = this.review;
+    if (this.review.locks) {
+      const state = (v) => (v ? "Gesperrt" : "Frei");
+      return `<dialog aria-label="Sperren prüfen"><h2>${esc(this.review.name)}</h2>
+        ${Object.entries(lockLabels)
+          .map(
+            ([k, label]) =>
+              `<div class="diff"><small>${label}</small><strong>${state(before[k])} ${before[k] === after[k] ? "(unverändert)" : "→ " + state(after[k])}</strong></div>`,
+          )
+          .join("")}
+        <p>Schaltzustand bleibt ${onOff(this.review.active)}. Die Zeitschaltung bleibt erhalten.</p>
+        <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", "Sperren speichern", "primary", this.busy)}</footer></dialog>`;
+    }
     const switching = "active" in after;
     return `<dialog aria-label="Steckdose prüfen"><h2>${esc(this.target.name)}</h2>
       <div class="diff"><small>Bisher</small>${describePlug(before)}</div>

@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.7.1 · Prüfversion
+
+- Beide Bediensperren einer einzelnen Steckdose lassen sich getrennt ansehen und ändern. Der Dialog zeigt vor der Bestätigung den Gerätenamen und die bisherigen und neuen Werte.
+- Der eigene Admin-Befehl akzeptiert keine Schalt- oder Zeitplanfelder. Eine ausstehende Bestätigung ist an Benutzer, Gerät und geprüften Stand gebunden.
+- Tests prüfen unter anderem widersprüchliche Angaben, Geräteaustausch, gesperrte Relais und den unveränderten Schaltzustand nach der Änderung.
+
 ## 0.7.0 · Prüfversion
 
 - Unter **Heizpläne → Steckdosen** stehen Schaltzustand, Verbrauch, Messwerte, Verlauf und Informationen zur Abschaltautomatik. Details werden auf Abruf geladen.

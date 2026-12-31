@@ -13,7 +13,8 @@ mock = """
 const panel=document.querySelector("fritz-heat-week");
 window.writes=0;
 window.plugWrites=0;
-const outlet={reason:"",revision:"r",active:true,timer:{timerMode:"disabled"},
+window.lockWrites=0;
+const outlet={locks:{local:false,api:false},reason:"",revision:"r",active:true,timer:{timerMode:"disabled"},
  measurements:{power:0.625,energy:12.58,voltage:231.5,current:0.003},temperature:20.5,
  automatic:{enabled:true,type:"standby",watts:2.5,seconds:60},
  history:{hour:{interval:10,values:[0,1.3,1.8,null,1.6,1.2,0.625]},day:{interval:900,values:[0.02,0.03,0.06]}}};
@@ -30,7 +31,17 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
  case "routers":return {one:"Demo"};
  case "plugs":return {one:"Demo <A>",two:"UngewöhnlichLangerName".repeat(4)};
- case "plug_read":return structuredClone(m.uid==="one"?outlet:{...outlet,reason:"locked"});
+ case "plug_read":return structuredClone(m.uid==="one"?outlet:{...outlet,reason:"locked",locks:{local:true,api:true}});
+ case "lock_review":{
+   if(m.type!=="fritz_smart_control_plus/plug_locks"||m.uid!=="one"||m.revision!=="r"||Object.keys(m.draft).sort().join()!=="api,local")throw Error();
+   next=structuredClone(m.draft);
+   return {ticket:"key",name:m.name,locks:true,before:outlet.locks,after:next,active:outlet.active};
+ }
+ case "lock_commit":{
+   if(m.type!=="fritz_smart_control_plus/plug_locks"||m.uid!=="one"||m.ticket!=="key"||!m.confirm||m.draft)throw Error();
+   lockWrites++;outlet.locks=next;outlet.reason=next.api?"locked":"";
+   return structuredClone(outlet);
+ }
  case "plug_review":{
    if(m.uid!=="one"||m.name!=="Demo <A>"||m.revision!=="r")throw Error();
    next=structuredClone(m.draft);
@@ -204,6 +215,30 @@ def test(browser, width, height):
     check()
     page.locator('[data-key="periodPlug"]').select_option("day")
     assert page.locator(".powerPlot rect").count() == 3
+    local = page.locator('[data-key="lock-local"]')
+    api_lock = page.locator('[data-key="lock-api"]')
+    local.check()
+    api_lock.check()
+    assert page.locator('[data-a="switchPlug"]').is_disabled()
+    assert page.locator('[data-key="timerMode"]').count() == 0
+    click("reviewLocks")
+    assert page.locator("dialog").inner_text().count("Frei → Gesperrt") == 2
+    assert "bleibt Ein" in page.locator("dialog").inner_text()
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/locks-{width}.png")
+    click("cancel")
+    assert page.evaluate("lockWrites") == 0
+    click("discardLocks")
+    assert not local.is_checked() and not api_lock.is_checked()
+    for desired in (True, False):
+        local.set_checked(desired)
+        api_lock.set_checked(desired)
+        click("reviewLocks")
+        click("commit")
+        assert api_lock.is_checked() == desired
+        assert page.locator('[data-a="switchPlug"]').count() == int(not desired)
+        check()
+    assert page.evaluate("lockWrites") == 2 and page.evaluate("plugWrites") == 0
     click("switchPlug")
     assert "Jetzt ausschalten" in page.locator("dialog").inner_text()
     click("cancel")
@@ -213,6 +248,7 @@ def test(browser, width, height):
     assert page.evaluate("plugWrites") == 1
     assert "Einschalten" in page.locator(".plugs").inner_text()
     page.locator('[data-key="timerMode"]').select_option("weekly")
+    assert api_lock.is_disabled()
     click("addEvent")
     click("addEvent")
     page.locator('[data-key="weekday-1"]').select_option("2")

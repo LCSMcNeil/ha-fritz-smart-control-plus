@@ -61,6 +61,8 @@ class Panel(unittest.IsolatedAsyncioTestCase):
         con = SimpleNamespace(user=SimpleNamespace(is_admin=False))
         with self.assertRaises(Unauthorized):
             panel.command(self.hass, con, {"op": "commit"})
+        with self.assertRaises(Unauthorized):
+            panel.lock_command(self.hass, con, {"op": "lock_commit"})
         self.assertFalse(self.writes)
 
     async def test_registration(self):
@@ -70,7 +72,9 @@ class Panel(unittest.IsolatedAsyncioTestCase):
             patch.object(panel.panel_custom, "async_register_panel") as show,
         ):
             await panel.register(self.hass)
-            register.assert_called_once()
+            self.assertEqual(register.call_count, 2)
+            register.assert_any_call(self.hass, panel.command)
+            register.assert_any_call(self.hass, panel.lock_command)
             self.assertTrue(show.call_args.kwargs["require_admin"])
             self.assertEqual(show.call_args.kwargs["module_url"], panel.URL)
             cfg = self.hass.http.async_register_static_paths.call_args.args[0][0]

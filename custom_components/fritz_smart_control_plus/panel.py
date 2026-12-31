@@ -14,7 +14,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, plugs, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.7.0/panel.js"
+URL = "/fritz-smart-control-plus/0.7.1/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -24,6 +24,7 @@ async def register(hass):
     )
     hass.data[PENDING] = {}
     ws.async_register_command(hass, command)
+    ws.async_register_command(hass, lock_command)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="fritz-heizplan",
@@ -318,6 +319,7 @@ async def handle(hass, user, msg):
             "activate_commit",
             "window_commit",
             "plug_commit",
+            "lock_commit",
         ):
             record = pending.pop(key, None)
             if not record or msg.get("confirm") is not True:
@@ -331,6 +333,10 @@ async def handle(hass, user, msg):
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "lock_commit":
+                if (msg.get("uid"), msg.get("name")) != (uid, name):
+                    raise api.Problem("changed")
+                return await run(plugs.save_locks, cfg, uid, name, old, new)
             if op == "plug_commit":
                 return await run(plugs.save, cfg, uid, name, old, new)
             if op == "window_commit":
@@ -344,6 +350,11 @@ async def handle(hass, user, msg):
             return saved.fields()
         uid, name = msg["uid"], msg["name"]
         templates.valid_id(uid)
+        if op == "lock_read":
+            snapshot = await run(plugs.inspect, cfg, uid, name)
+            return {
+                k: snapshot.get(k) for k in ("active", "locks", "revision", "reason")
+            }
         if op == "plug_read":
             return await run(plugs.inspect, cfg, uid, name)
         if op == "window_read":
@@ -356,11 +367,16 @@ async def handle(hass, user, msg):
             "activate_review",
             "window_review",
             "plug_review",
+            "lock_review",
         ):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        if op == "plug_review":
+        if op == "lock_review":
+            old, new = await run(
+                plugs.prepare_locks, cfg, uid, name, msg["revision"], msg["draft"]
+            )
+        elif op == "plug_review":
             old, new = await run(
                 plugs.prepare, cfg, uid, name, msg["revision"], msg["draft"]
             )
@@ -397,6 +413,15 @@ async def handle(hass, user, msg):
         )
         if op == "activate_review":
             return {"ticket": token, "activation": summary}
+        if op == "lock_review":
+            return {
+                "ticket": token,
+                "name": name,
+                "active": old["active"],
+                "before": old["before"],
+                "after": new,
+                "locks": True,
+            }
         if op == "plug_review":
             return {"ticket": token, "before": old["before"], "after": new}
         if op == "window_review":
@@ -444,6 +469,29 @@ async def handle(hass, user, msg):
 @ws.require_admin
 @ws.async_response
 async def command(hass, connection, msg):
+    await respond(hass, connection, msg)
+
+
+@ws.websocket_command(
+    {
+        "type": DOMAIN + "/plug_locks",
+        vol.Required("op"): vol.In(("lock_read", "lock_review", "lock_commit")),
+        vol.Required("entry"): str,
+        vol.Required("uid"): str,
+        vol.Required("name"): str,
+        vol.Optional("revision"): str,
+        vol.Optional("draft"): {vol.Required("local"): bool, vol.Required("api"): bool},
+        vol.Optional("confirm"): bool,
+        vol.Optional("ticket"): str,
+    }
+)
+@ws.require_admin
+@ws.async_response
+async def lock_command(hass, connection, msg):
+    await respond(hass, connection, msg)
+
+
+async def respond(hass, connection, msg):
     try:
         result = await handle(hass, connection.user.id, msg)
     except api.ERRORS as exc:
