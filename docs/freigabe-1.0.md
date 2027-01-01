@@ -1,0 +1,46 @@
+# Vorbereitung der Version 1.0
+
+Stand: 0.9.4. Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+
+## Projekt und Validierung
+
+- [x] Öffentliches, aktives Repository mit MIT-Lizenz
+- [x] Eigene Integrations-Domain, Manifest, `hacs.json`, Einrichtung über Home Assistant, lokales Symbol
+- [x] Deutsche Anleitung für HACS und Marketplace sowie Bildschirmfotos mit Beispieldaten
+- [x] Automatisierte Python-, Chromium- und WebKit-Prüfungen
+- [x] HACS- und Hassfest-Prüfungen ohne ausgeschlossene Tests für 0.9.4
+- [ ] Repository-Beschreibung, Themen und aktivierte Issues in den GitHub-Einstellungen abschließend prüfen
+- [ ] Optional passende Marketplace-Kategorien und Verbindungsart im Manifest prüfen, unter Beachtung der Mindestversion von Home Assistant
+
+## Praxistests
+
+Die automatisierten Tests arbeiten mit simulierten Antworten. Die installierte Integration wurde bereits lesend auf einem realen System geprüft. Schreibfunktionen, die nur mit simulierten Antworten geprüft wurden, brauchen noch eine Freigabe und einen kontrollierten Praxistest. Dabei müssen Soll und Ist getrennt beurteilt werden.
+
+| Bereich | Prüfpunkte |
+| --- | --- |
+| Wochenplan | Komfortzeiten mehrerer Tage, Kopieren, adaptive Einstellung, Rücklesen und Wiederherstellung |
+| Vorlagen | Anlegen, Kopieren, Umbenennen, Bearbeiten, separate Aktivierung und Rücklesen; vorhandene Verknüpfungen beachten |
+| Regler | Sensorquelle, Offset, Sommer- und Urlaubszeiträume; begrenzter Boost und tatsächliches Ende ohne Rückstellautomation |
+| Fenster | Eindeutige Kontaktzuordnung, Verhalten bei offenem Fenster, Rückkehr zur vorherigen Konfiguration |
+| Steckdosen | Schalten, Sperren, Timer und Abschaltautomatik nur an einer geeigneten Testlast |
+| Ventildiagnose | Unterstützte Geräte und FRITZ!OS-Versionen, fehlende Exportdaten, Intervall und Aktualisierung nach Neustart |
+| Oberfläche | iPhone-App, Desktop, Ladefehler, Zurückwechseln und Verwerfen eines Entwurfs |
+
+Vor schreibenden Tests Ausgangswerte lokal erfassen und den Rückweg klären. Keine privaten Supportdaten im Repository. Eine technisch bestätigte Einstellung ist kein Nachweis der physischen Ventilbewegung oder des Schaltvorgangs.
+
+## Freigabe und Katalog
+
+- [ ] Praxistests dokumentieren und offene Fehler bewerten.
+- [ ] Versionsnummer, Panel-Dateipfad, Dokumentation und Änderungsübersicht auf 1.0 abstimmen.
+- [ ] Alle automatisierten Prüfungen am endgültigen Commit erneut bestehen lassen.
+- [ ] Geprüfte Version über den Marketplace installieren, Neustart und Entitäten kontrollieren.
+- [ ] Erst nach Freigabe einen vollständigen GitHub-Release veröffentlichen.
+- [ ] Als Eigentümer oder wesentlicher Mitwirkender den Eintrag für das Repository in `hacs/default` per Pull Request vorschlagen und das Formular mit Release- und Testlinks ausfüllen.
+
+Eine Katalogaufnahme erfolgt nach Prüfung durch die zuständigen Betreuer. Solange sie aussteht, bleibt die Installation über den Repository-Link möglich.
+
+Referenzen:
+
+- [Anleitung zur Katalogaufnahme](https://contributors.home-assistant.io/marketplace/guides/catalog/)
+- [Leitfaden für eigene Integrationen](https://contributors.home-assistant.io/marketplace/guides/integrations/)
+- [Repository-Struktur](https://contributors.home-assistant.io/marketplace/reference/repository-structure/)

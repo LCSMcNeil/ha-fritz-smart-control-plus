@@ -80,13 +80,38 @@ Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszu
 
 Die Auswahl stammt ausschließlich aus `windowOpenMode.externalAvailableSensors` der [FRITZ!OS-REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html). Bei unbekannten Feldern der Fenstererkennung, fehlenden oder mehrdeutigen Namen, nicht erreichbaren Kontakten oder einem Sonderbetrieb bleibt die Ansicht schreibgeschützt. Die Integration sendet nur `sensorMode` und bei externer Erkennung die vollständige Auswahl `externalSensorUids`. Der temporäre Fenster-offen-Modus, interne Empfindlichkeit, Heizzeiten, Vorlagen und Temperatursensoren werden nicht geschrieben.
 
-## Installation über HACS
+<!-- ha-marketplace:exclude-start -->
+## Installation
+
+[![Smart Control Plus in Home Assistant öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=LCSMcNeil&repository=ha-fritz-smart-control-plus&category=integration)
+
+### Marketplace (Home Assistant ab 2026.11)
+
+1. Als Administrator **Einstellungen → Marketplace** öffnen und das Hinzufügen eines Repositories per Link wählen.
+2. Falls erforderlich, die GitHub-Verbindung im Marketplace einrichten.
+3. `https://github.com/LCSMcNeil/ha-fritz-smart-control-plus` hinzufügen. Falls nach dem Typ gefragt wird, **Integration** auswählen.
+4. **FRITZ!Smart Control Plus** öffnen und installieren.
+
+### HACS (Home Assistant 2025.10 bis 2026.10)
 
 1. In HACS im Menü oben rechts **Benutzerdefinierte Repositories** öffnen.
-2. `https://github.com/LCSMcNeil/ha-fritz-smart-control-plus` als **Integration** hinzufügen.
-3. **FRITZ!Smart Control Plus** herunterladen und Home Assistant neu starten.
-4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Adresse und HTTPS-Port bestätigen. Den automatisch angezeigten SHA-256-Fingerabdruck mit dem Zertifikat der Box über eine bereits vertrauenswürdige Verbindung vergleichen. Nur bei Übereinstimmung bestätigen und anschließend die Zugangsdaten in Home Assistant eingeben. Bei einem Zertifikatswechsel unter **Konfigurieren** beide Fingerabdrücke prüfen. Erst nach Bestätigung und erfolgreichem Abruf der Geräte wird der neue Wert gespeichert. Danach **Konfigurieren** erneut öffnen.
-5. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
+2. Dieselbe Repository-Adresse als **Integration** hinzufügen.
+3. **FRITZ!Smart Control Plus** herunterladen.
+
+Nach der Installation Home Assistant normal neu starten. Wer die Integration bereits über HACS installiert hatte, muss sie beim Wechsel zum Marketplace nicht erneut hinzufügen. Die bisherige Konfiguration bleibt erhalten. Der Repository-Link ermöglicht die Installation bereits vor einer öffentlichen Katalogaufnahme.
+
+- [Marketplace-Anleitung von Home Assistant](https://www.home-assistant.io/integrations/marketplace/#custom-repositories)
+- [HACS-Anleitung](https://www.hacs.xyz/docs/use/repositories/)
+
+<!-- ha-marketplace:exclude-end -->
+
+## Einrichtung
+
+1. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Adresse und HTTPS-Port bestätigen. Den automatisch angezeigten SHA-256-Fingerabdruck mit dem Zertifikat der Box über eine bereits vertrauenswürdige Verbindung vergleichen. Nur bei Übereinstimmung bestätigen und anschließend die Zugangsdaten in Home Assistant eingeben. Bei einem Zertifikatswechsel unter **Konfigurieren** beide Fingerabdrücke prüfen. Erst nach Bestätigung und erfolgreichem Abruf der Geräte wird der neue Wert gespeichert. Danach **Konfigurieren** erneut öffnen.
+2. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
+
+**Hinweis zur Prüfversion:** Der aktuelle Entwicklungsstand ist auf dem Hauptbranch verfügbar. Vor einer produktiven Nutzung empfiehlt sich ein Vergleich der angezeigten Einstellungen mit der FRITZ!Box. Für ein späteres Update ist ein Neustart erforderlich.
+
 
 ## Thermostate → Regler & Boost ab 0.9.2
 
@@ -201,3 +226,5 @@ WEBKIT=1 python -u tests/panel_browser.py
 ```
 
 Mit `PANEL_SHOTS=1` vor dem Chromium-Aufruf entstehen zusätzlich Bildschirmfotos unter `/tmp`. Die Beispiele oben stammen aus `week-390.png` und `week-1440.png`.
+
+Die [Freigabeliste für Version 1.0](docs/freigabe-1.0.md) enthält den Stand der Veröffentlichungsvorbereitung und die offenen Praxistests.
