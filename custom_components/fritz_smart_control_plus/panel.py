@@ -2,6 +2,7 @@
 
 import http.client
 import secrets
+from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
 from time import monotonic, sleep
@@ -19,12 +20,13 @@ from . import (
     plugs,
     regulator,
     template_editor,
+    template_manager,
     templates,
     windows,
 )
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.2.1/panel.js"
+URL = "/fritz-smart-control-plus/0.9.3/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -433,6 +435,7 @@ async def handle(hass, user, msg):
         if op in (
             "commit",
             "template_commit",
+            "library_commit",
             "activate_commit",
             "window_commit",
             "plug_commit",
@@ -451,6 +454,10 @@ async def handle(hass, user, msg):
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "library_commit":
+                if set(msg) - {"id", "type", "entry", "op", "ticket", "confirm"}:
+                    raise api.Problem("invalid")
+                return await run(template_manager.save, cfg, new)
             if op == "regulator_commit":
                 if set(msg) - {"id", "type", "entry", "op", "ticket", "confirm"}:
                     raise api.Problem("invalid")
@@ -472,6 +479,8 @@ async def handle(hass, user, msg):
             return saved.fields()
         uid, name = msg["uid"], msg["name"]
         templates.valid_id(uid)
+        if op == "library_source":
+            return await run(template_manager.read_source, cfg, uid, name)
         if op == "regulator_read":
             return await run(regulator.inspect, cfg, uid, name)
         if op == "lock_read":
@@ -491,6 +500,7 @@ async def handle(hass, user, msg):
         if op not in (
             "review",
             "template_review",
+            "library_review",
             "activate_review",
             "window_review",
             "plug_review",
@@ -500,7 +510,16 @@ async def handle(hass, user, msg):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        if op == "regulator_review":
+        if op == "library_review":
+            old, new = await run(
+                template_manager.prepare,
+                cfg,
+                uid,
+                name,
+                msg.get("revision"),
+                msg["draft"],
+            )
+        elif op == "regulator_review":
             old, new = await run(
                 regulator.prepare, cfg, uid, name, msg["revision"], msg["draft"]
             )
@@ -543,6 +562,8 @@ async def handle(hass, user, msg):
             new,
             op.replace("review", "commit"),
         )
+        if op == "library_review":
+            return {"ticket": token, "library": deepcopy(old)}
         if op == "activate_review":
             return {"ticket": token, "activation": summary}
         if op == "regulator_review":
@@ -587,6 +608,9 @@ async def handle(hass, user, msg):
                 "commit",
                 "template_review",
                 "template_commit",
+                "library_review",
+                "library_commit",
+                "library_source",
                 "firmware",
                 "plugs",
                 "plug_read",
@@ -651,6 +675,8 @@ async def respond(hass, connection, msg):
             "access",
             "invalid",
             "verification",
+            "bad_name",
+            "duplicate",
             "unsafe_template",
         ):
             reason = "connection"

@@ -83,6 +83,11 @@ const regNotes = {
     "Jährlich wiederkehrend. Speichern ersetzt alle Urlaubszeiten dieses Reglers. Der Endtag bleibt für weitere Zeiträume gesperrt.",
 };
 const errors = {
+  bad_name:
+    "Bitte einen Namen mit 1 bis 39 Zeichen und höchstens 79 UTF-8-Bytes eingeben.",
+  duplicate:
+    "Dieser Vorlagenname ist bereits vergeben. Bitte einen anderen Namen wählen.",
+  no_rooms: "Bitte mindestens einen verbundenen Einzelregler wählen.",
   changed:
     "Der Stand hat sich geändert oder die Vorschau ist abgelaufen. Bitte neu laden.",
   invalid:
@@ -208,6 +213,8 @@ header{background:#084c58;color:white;padding:10px max(12px,env(safe-area-inset-
 header h1{font-size:19px;letter-spacing:0;margin-right:auto}header small{color:#c0e0df;margin-left:auto;margin-right:10px}header button{background:transparent;color:inherit;font-size:21px;padding:0;width:44px}
 .wrap{max-width:1130px;margin:auto;padding:5px max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
 h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:-.7px}h2{font-size:19px}h3{font-size:16px}small,.dim{font-size:13px;color:var(--muted)}
+.library input[type=text]{display:block;width:100%;margin:6px 0 16px;font:inherit;font-size:16px;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:11px;padding:12px}
+.library .sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}.sources label{min-width:0;display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:11px}.sources input{width:20px;height:20px;flex-shrink:0}.sources button,.sources label,dialog h3{overflow-wrap:anywhere;white-space:normal}
 button,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 13px;min-height:44px;min-width:0;cursor:pointer;max-width:100%}
 button{color:var(--accent);font-weight:600;border-color:transparent}select{appearance:none;-webkit-appearance:none;font-size:16px;font-weight:600;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-size:5px 5px;background-position:right 16px center,right 11px center;background-repeat:no-repeat}
 @media(forced-colors:active){select{appearance:auto;background-image:none}}
@@ -305,7 +312,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.2.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.3</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -320,6 +327,10 @@ class HeatWeek extends HTMLElement {
           }),
         );
       else if (a && !this.busy) this.action(a);
+    });
+    this.shadowRoot.addEventListener("input", (e) => {
+      if (!this.busy && this.library && e.target.dataset.key === "title")
+        this.library.title = e.target.value;
     });
     this.shadowRoot.addEventListener("change", (e) => {
       if (!this.busy) this.change(e.target);
@@ -361,6 +372,7 @@ class HeatWeek extends HTMLElement {
     );
   }
   get dirty() {
+    if (this.library) return this.library.kind !== "choose";
     if (this.regulator) return !!this.regDraft;
     if (this.plug)
       return !!this.autoDraft || this.locksDirty || this.timerDirty;
@@ -392,6 +404,7 @@ class HeatWeek extends HTMLElement {
     this.lastSelection = this.base?.selected || [];
   }
   clearDetail() {
+    this.library = null;
     this.regulator = this.regDraft = null;
     this.autoDraft =
       this.firmware =
@@ -546,6 +559,21 @@ class HeatWeek extends HTMLElement {
       return;
     }
     this.notice = this.error = "";
+    if (this.library && k === "title") {
+      this.library.title = v;
+      return;
+    }
+    if (this.library && k === "libraryTemp") {
+      this.library.temperature = Number(v);
+      return;
+    }
+    if (this.library && k?.startsWith("member-")) {
+      const i = Number(k.split("-")[1]);
+      this.library.selected = this.library.selected.filter((n) => n !== i);
+      if (el.checked) this.library.selected.push(i);
+      this.render(k);
+      return;
+    }
     if (this.regulator) return this.regulatorChange(k, v);
     if (this.plug && ["lock-local", "lock-api"].includes(k)) {
       this.lockDraft[k.slice(5)] = el.checked;
@@ -645,6 +673,17 @@ class HeatWeek extends HTMLElement {
       this.submit(a);
       return;
     }
+    if (a === "exitLibrary") {
+      if (this.leave()) this.load("list");
+      return;
+    }
+    if (kind === "fromRoom")
+      return this.beginLibrary("week", this.library.rooms[Number(num)]);
+    if (a === "saveWeek") return this.beginLibrary("week");
+    if (a === "newWeekly") return this.beginLibrary("choose");
+    if (a === "newFixed") return this.beginLibrary("fixed");
+    if (a === "copyTemplate") return this.beginLibrary("copy");
+    if (a === "renameTemplate") return this.beginLibrary("rename");
     if (this.regulator) return this.regulatorAction(a);
     if (this.plug) {
       if (a === "refreshPlug") {
@@ -768,6 +807,119 @@ class HeatWeek extends HTMLElement {
     if (a === "copy" && this.copy)
       this.wrap.querySelector("#copy").scrollIntoView({ block: "nearest" });
   }
+  async beginLibrary(kind, selected) {
+    const source = this.targetForLibrary(kind, selected);
+    this.busy = true;
+    this.render();
+    try {
+      const flow = { kind, source, title: "" };
+      if (kind === "fixed" || kind === "choose") {
+        flow.rooms = Object.entries(await this.call("rooms"));
+        if (!flow.rooms.length) throw { code: "no_rooms" };
+        flow.selected = [];
+        flow.temperature = 18;
+      } else if (kind === "week") {
+        const { fields, revision } = await this.call("library_source", source);
+        flow.revision = revision;
+        flow.title = source.name + " · Woche";
+        this.template = {
+          name: source.name,
+          rooms: [source.name],
+          summer: fields.summerStart
+            ? fields.summerStart + " bis " + fields.summerEnd
+            : "Aus",
+        };
+        this.base = fields;
+        this.draft = { ...fields };
+        this.day = 0;
+      } else {
+        flow.revision = this.template.revision;
+        flow.title = kind === "rename" ? source.name : source.name + " · Kopie";
+      }
+      this.reset();
+      this.library = flow;
+    } catch (e) {
+      this.error = errors[e.code] || "Quelle konnte nicht geladen werden.";
+    } finally {
+      this.busy = false;
+      this.render();
+      this.wrap.querySelector('[data-key="title"]')?.focus();
+    }
+  }
+  targetForLibrary(kind, selected) {
+    if (kind === "fixed" || kind === "choose") return null;
+    if (selected) return { uid: selected[0], name: selected[1] };
+    return this.target;
+  }
+  libraryDraft() {
+    const { kind, title, selected, rooms, temperature, revision, source } =
+      this.library;
+    const draft = { kind, title: title.trim() };
+    let target = source;
+    if (kind === "week") draft.fields = { ...this.draft };
+    if (kind === "fixed") {
+      const picked = rooms.filter((_, i) => selected.includes(i));
+      if (!picked.length) throw { code: "no_rooms" };
+      draft.rooms = Object.fromEntries(picked);
+      draft.temperature = temperature;
+      target = { uid: picked[0][0], name: picked[0][1] };
+    }
+    return { ...target, ...(revision ? { revision } : {}), draft };
+  }
+  libraryForm() {
+    const f = this.library;
+    const titles = {
+      fixed: "Neue Festtemperatur",
+      week: "Neue Wochenvorlage",
+      copy: "Vorlage kopieren",
+      rename: "Vorlage umbenennen",
+      choose: "Neue Wochenvorlage",
+    };
+    const header = `<section class="card library"><div class="row"><h2>${titles[f.kind]}</h2>${btn("exitLibrary", "Abbrechen", "outline")}</div>`;
+    if (f.kind === "choose")
+      return (
+        header +
+        `<p>Wähle einen Regler als Ausgangspunkt. Passe die Woche für Feiertage oder Urlaub an und speichere sie separat.</p><div class="sources">${f.rooms.map(([, n], i) => btn("fromRoom-" + i, esc(n), "soft")).join("")}</div></section>`
+      );
+    const field = `<label>Name der Vorlage<input type="text" autocomplete="off" data-key="title" placeholder="z. B. Freier Tag" value="${esc(f.title)}"></label>`;
+    if (f.kind === "week")
+      return (
+        header +
+        field +
+        `<p>Ausgangsplan · ${esc(f.source.name)}</p><small>Wochenzeiten und Sommerbetrieb werden gespeichert. Temperaturen und adaptiver Heizbeginn bleiben am Regler. Sonderwochen später manuell aktivieren und mit der Standardvorlage zurückstellen.</small></section>` +
+        this.editor()
+      );
+    const content =
+      f.kind === "fixed"
+        ? `<label>Temperatur ${select("libraryTemp", temps, f.temperature, "Festtemperatur")}</label><h3>Regler auswählen</h3><div class="sources">${f.rooms.map(([, n], i) => `<label class="adapt"><input type="checkbox" data-key="member-${i}" ${f.selected.includes(i) ? "checked" : ""}>${esc(n)}</label>`).join("")}</div>`
+        : `<p>Vorlage · ${esc(f.source.name)}</p><small>${this.template.rooms.map(esc).join(", ")} · ${f.kind === "rename" ? "Inhalt und Zuordnung bleiben erhalten." : "Die Kopie erhält dieselben Regler und Einstellungen."}</small>`;
+    return (
+      header +
+      field +
+      content +
+      `</section><footer>${btn("review", "Vorlage prüfen", "primary", f.kind === "fixed" && !f.selected.length)}</footer>`
+    );
+  }
+  libraryDialog() {
+    const { kind, title, fields, rooms, summerAction } = this.review.library;
+    const rename = kind === "rename";
+    const details =
+      "temperature" in fields
+        ? `<p>Festtemperatur · ${val("temperature", fields.temperature)}</p>`
+        : days
+            .map(
+              (d, i) =>
+                `<div class="diff"><b>${dayNames[i]}</b><span>${esc(label(fields[d]))}</span></div>`,
+            )
+            .join("") +
+          `<p>Sommerbetrieb · ${summerAction ? (fields.summerStart ? esc(fields.summerStart + " bis " + fields.summerEnd) : "Aus") : "Keine Änderung"}</p>`;
+    return `<dialog aria-labelledby="confirm-title"><small>FRITZ!Box · ${esc(this.routers[this.entry])}</small>
+    <h2 id="confirm-title">${rename ? "Umbenennen" : kind === "copy" ? "Kopie erstellen" : "Vorlage erstellen"}</h2>
+    ${this.library.source ? `<p>${rename ? "Bisher" : "Quelle"} · ${esc(this.library.source.name)}</p>` : ""}
+    <h3>${esc(title)}</h3><p>${rooms.map(esc).join(", ")}</p>${details}
+    <p>Nur speichern. Es wird keine Vorlage aktiviert.</p>
+    <footer>${btn("cancel", "Zurück", "outline")}${btn("commit", rename ? "Umbenennen" : "Vorlage erstellen", "primary", this.busy)}</footer></dialog>`;
+  }
   async submit(op) {
     if (op === "commit" && (!this.review?.ticket || this.review.comparison))
       return;
@@ -776,7 +928,23 @@ class HeatWeek extends HTMLElement {
     this.busy = true;
     this.render();
     try {
-      if (this.regulator && op === "review") {
+      if (this.library && op === "review") {
+        this.review = await this.call("library_review", this.libraryDraft());
+      } else if (this.library && op === "commit") {
+        const { ticket } = this.review;
+        this.review = null;
+        const saved = await this.call("library_commit", {
+          ticket,
+          confirm: true,
+        });
+        if (!saved?.verified || !saved.uid) throw { code: "verification" };
+        this.tab = "templates";
+        this.last.set(JSON.stringify([this.entry, this.tab]), saved.uid);
+        await this.load("list", true);
+        if (this.uid === saved.uid && this.template)
+          this.notice = "Vorlage gespeichert und geprüft. Keine Aktivierung.";
+        else this.error = "Gespeichert. Vorschau bitte neu laden.";
+      } else if (this.regulator && op === "review") {
         this.review = await this.call("regulator_review", {
           ...this.target,
           revision: this.regulator.revision,
@@ -897,6 +1065,8 @@ class HeatWeek extends HTMLElement {
       }
     } catch (e) {
       this.review = null;
+      if (this.library && (op === "commit" || e.code === "changed"))
+        this.clearDetail();
       if (this.regulator && (op === "commit" || e.code === "changed"))
         this.clearDetail();
       if (this.plug && (op === "commit" || e.code === "changed")) {
@@ -935,9 +1105,11 @@ class HeatWeek extends HTMLElement {
   }
   editor() {
     const p = this.draft;
-    const banner = this.template
-      ? `<section class="card"><div class="row"><h2>${esc(this.template.name)}</h2>${btn("exitTemplate", "Zur Vorschau", "outline")}</div><p class="hint">Nur Vorlage bearbeiten · ${this.template.rooms.map(esc).join(", ")}</p><small>Speichern ändert keinen aktiven Heizplan. </small></section>`
-      : "";
+    const banner = this.library
+      ? ""
+      : this.template
+        ? `<section class="card"><div class="row"><h2>${esc(this.template.name)}</h2>${btn("exitTemplate", "Zur Vorschau", "outline")}</div><p class="hint">Nur Vorlage bearbeiten · ${this.template.rooms.map(esc).join(", ")}</p><small>Speichern ändert keinen aktiven Heizplan. </small></section>`
+        : "";
     if (this.template && "temperature" in p)
       return (
         banner +
@@ -1510,6 +1682,7 @@ class HeatWeek extends HTMLElement {
       <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", kind === "boost" ? "Boost starten" : "Speichern", "primary", this.busy)}</footer></dialog>`;
   }
   dialog() {
+    if (this.review.library) return this.libraryDialog();
     if (this.regulator) return this.regulatorDialog();
     if (this.plug) return this.plugDialog();
     if (this.windows) {
@@ -1650,7 +1823,7 @@ class HeatWeek extends HTMLElement {
     return `<div class="grid"><section class="card">
     ${this.notice ? `<p class="msg" role="status">${esc(this.notice)}</p>` : ""}
     <div class="row"><h2>${esc(t.name)}</h2><span class="tag">Vorschau</span></div>
-    ${t.editable ? btn("editTemplate", "Vorlage bearbeiten", "wide primary") : ""}
+    ${t.editable ? btn("editTemplate", "Vorlage bearbeiten", "wide primary") + `<div class="row">${btn("copyTemplate", "Kopieren", "outline")}${btn("renameTemplate", "Umbenennen", "outline")}</div>` : ""}
     ${t.setting ? `<div class="diff"><small>Sollwert der Vorlage</small><h2>${esc(t.setting)}</h2></div>` : ""}
     ${t.times ? `<p class="hint"><i class="dot"></i>${minutes ? "Komfort " + duration + " pro Woche" : "Die ganze Woche Eco"}</p>${week(t.times)}` : ""}
     ${hasPlan && !t.times ? '<p class="msg">Wochenplan vorhanden, Zeiten nicht eindeutig lesbar.</p>' : ""}
@@ -1681,11 +1854,13 @@ class HeatWeek extends HTMLElement {
     this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
   <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
   <div class="bar"><div class="tabs">${btn("plan", "Thermostate", ["plan", "regulator"].includes(this.tab) ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
-  ${options.length ? select("item", options, this.uid, plugTab ? "Steckdose" : plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
-  ${["plan", "regulator"].includes(this.tab) && this.uid ? `<div class="regNav">${btn("weekView", "Wochenplan", this.tab === "plan" ? "primary" : "outline")}${btn("regulator", "Regler & Boost", this.tab === "regulator" ? "primary" : "outline")}</div>` : ""}
+  ${options.length && !this.library ? select("item", options, this.uid, plugTab ? "Steckdose" : plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
+  ${["plan", "regulator"].includes(this.tab) && this.uid && !this.library ? `<div class="regNav">${btn("weekView", "Wochenplan", this.tab === "plan" ? "primary" : "outline")}${btn("regulator", "Regler & Boost", this.tab === "regulator" ? "primary" : "outline")}</div>` : ""}
   ${this.cached ? `<small class="hint" role="status">Stand ${esc(this.fetched)} · ${this.busy ? "Wird aktualisiert …" : "Zum Aktualisieren oben ↻ wählen"}</small>` : this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
   ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
-  ${this.regulator ? this.regulatorView() : this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
+  ${!plan && !this.library && !this.draft && this.entry ? `<div class="row">${btn("newWeekly", "＋ Wochenvorlage", "soft")}${btn("newFixed", "＋ Festtemperatur", "soft")}</div>` : ""}
+  ${this.tab === "plan" && this.draft && !this.library ? btn("saveWeek", "Als Vorlage speichern", "outline", this.dirty || this.copy) : ""}
+  ${this.library ? this.libraryForm() : this.regulator ? this.regulatorView() : this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
   </fieldset>${this.review ? this.dialog() : ""}`;
     const dialog = this.wrap.querySelector("dialog");
     if (dialog) {

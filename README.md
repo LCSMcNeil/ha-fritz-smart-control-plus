@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.2.1 · Testversion für Home Assistant ab 2025.10**
+**0.9.3 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -20,6 +20,16 @@ Beim Öffnen einer Liste lädt das Panel die erste Detailansicht in derselben FR
 8. **Vorlage aktivieren** lädt eine neue Vorschau. Erst **Jetzt aktivieren** ruft die Vorlage in der Box auf, wenn die geprüfte Fassung und die Einstellungen der Regler noch übereinstimmen. Bei verzögerter Rückmeldung liest die Integration bis zu zweimal nach. Der Aktivierungsbefehl wird nur einmal gesendet. Bei fehlender Bestätigung zuerst den Stand in der FRITZ!Box prüfen. Die Rückmeldung der Box gibt keine Auskunft über die physische Ventilstellung.
 
 Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei einer unterbrochenen Übertragung vor erneutem Speichern den Stand in der FRITZ!Box prüfen.
+
+## Neue Vorlagen und Sonderwochen ab 0.9.3
+
+- **Thermostate → Wochenplan → Als Vorlage speichern** lädt die gespeicherte Woche und den Sommerbetrieb eines Einzelreglers neu. Vorher offene Änderungen am Heizplan abschließen oder verwerfen. Alternativ unter **Vorlagen → ＋ Wochenvorlage** einen Regler auswählen. Der Name und die Tage lassen sich vor dem ersten Speichern ändern. Komfort- und Eco-Temperatur sowie adaptiver Heizbeginn bleiben Eigenschaften des Reglers.
+- **Feiertage und Urlaub** lassen sich als Sonderwoche vorbereiten. Beispielsweise den Samstag auf einen Feiertag kopieren, die Zeiten prüfen und die Woche unter einem eigenen Namen speichern. Die Aktivierung ist ein eigener Schritt. Die Woche wiederholt sich nach einer Aktivierung bis zur nächsten Änderung. Zum Zurückstellen die passende Standardvorlage aktivieren. Wenn ein automatisches Ende erforderlich ist, den Urlaubszeitraum am Regler prüfen.
+- **Vorlagen → ＋ Festtemperatur** speichert eine gemeinsame Solltemperatur für einen oder mehrere verbundene Einzelregler. Die Vorschau zeigt alle Ziele.
+- **Kopieren** erstellt eine eigenständige Vorlage mit denselben Reglern und Aktionen. **Umbenennen** ändert ausschließlich den Namen der vorhandenen Vorlage. Diese Funktionen stehen für bearbeitbare Wochen- und Festtemperaturvorlagen zur Verfügung. Szenarien, automatisch angelegte Vorlagen, verzögerte Aktionen und unbekannte Kombinationen sind ausgeschlossen.
+- Wähle einen eindeutigen Namen mit maximal 39 Zeichen und 79 UTF-8-Bytes. Vor der Bestätigung prüft das Panel die Quelle und die Zielregler. Beim Speichern vergleicht es zusätzlich die Vorlagenliste mit dem Stand der Vorschau. Die Integration aktiviert dabei keine Vorlage. Bei unklarer Rückmeldung die Liste direkt in der Box kontrollieren, bevor du erneut speicherst.
+
+Erstellen, Kopieren und Umbenennen wurden mit simulierten FRITZ!Box-Antworten getestet.
 
 ## Gerätefirmware ab 0.8.0
 

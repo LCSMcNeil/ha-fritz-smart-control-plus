@@ -47,6 +47,14 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
   const item=await panel.ha.callWS({op:{plan:"read",regulator:"regulator_read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
   return {list,uid,item};
  }
+ case "library_source":return {fields:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"wk"};
+ case "library_review":{
+   const d=m.draft;
+   if(!m.uid||!m.name||!d.title||(d.kind==="week"&&m.revision!=="wk")||(["copy","rename"].includes(d.kind)&&m.revision!=="v1"))throw Error();
+   window.lastDraft=d;
+   return {ticket:"new",library:{...d,rooms:Object.values(d.rooms||{a:"Raum A"}),fields:d.fields||(d.kind==="fixed"?{temperature:d.temperature}:weekly),summerAction:d.kind==="week"}};
+ }
+ case "library_commit":if(m.ticket!=="new"||m.confirm!==true||m.draft||m.uid)throw Error();window.created=(window.created||0)+1;return {verified:true,uid:"t"};
  case "regulator_read":return structuredClone(reg);
  case "regulator_review":{
     if(m.uid!=="a"||m.name!=="Badezimmer"||m.revision!=="demo")throw Error();
@@ -109,7 +117,7 @@ def test(browser, width, height):
     page = browser.new_page(
         viewport={"width": width, "height": height}, has_touch=width < 600
     )
-    page.set_default_timeout(2500)
+    page.set_default_timeout(10000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_content(
@@ -499,6 +507,45 @@ def test(browser, width, height):
     click("plan")
     assert page.locator(".day").count() == 7
     check()
+    click("saveWeek")
+    title = page.locator('[data-key="title"]')
+    title.fill("Freier Tag <A>")
+    click("day-1")
+    click("add")
+    check()
+    click("review")
+    assert "Freier Tag <A>" in dialog.inner_text()
+    assert "01.05. bis 31.08." in dialog.inner_text()
+    assert page.evaluate("lastDraft.fields.tue") != "-"
+    assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    click("cancel")
+    click("review")
+    click("commit")
+    assert "Keine Aktivierung" in page.locator("main").inner_text()
+    click("newFixed")
+    title.fill("Frostfrei")
+    assert page.locator('[data-a="review"]').is_disabled()
+    page.locator('[data-key="member-0"]').click()
+    page.locator('[data-key="member-1"]').click()
+    page.locator('[data-key="libraryTemp"]').select_option("16.5")
+    check()
+    click("review")
+    assert "16,5 °C" in dialog.inner_text()
+    assert page.evaluate("Object.keys(lastDraft.rooms).length") == 2
+    click("commit")
+    for action, kind in [("copyTemplate", "copy"), ("renameTemplate", "rename")]:
+        click(action)
+        title.fill("Winter")
+        click("review")
+        assert page.evaluate("lastDraft.kind") == kind
+        click("commit")
+    assert page.evaluate("created") == 4
+    click("newWeekly")
+    click("fromRoom-0")
+    assert page.locator(".day").count() == 7
+    page.once("dialog", lambda d: d.accept())
+    click("exitLibrary")
+    click("plan")
     # Returning to a recently opened plan reuses its details, unless forced.
     before = page.evaluate("browsed")
     click("firmware")

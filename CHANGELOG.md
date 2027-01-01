@@ -1,5 +1,12 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.3 · Prüfversion
+
+- Wochenvorlagen direkt vom Regler übernehmen, Sommerbetrieb mitnehmen und Sonderwochen im grafischen Editor vorbereiten.
+- Festtemperaturvorlagen für einen oder mehrere Einzelregler im Panel anlegen.
+- Bearbeitbare Wochen- und Festtemperaturvorlagen kopieren und umbenennen. Die Vorschau nennt alle Regler und zeigt den Inhalt. Speichern und Aktivieren bleiben getrennt.
+- Bei konkurrierenden Änderungen verfällt die Bestätigung. Nach dem Speichern kontrolliert die Integration die Antwort der Box ohne erneuten Schreibversuch.
+
 ## 0.9.2.1 · Prüfversion
 
 - **Sommerbetrieb und Urlaub** bleiben bei einer leeren Urlaubsliste lesbar und bearbeitbar, wenn die Box den Temperaturmodus `unknown` meldet und kein Urlaub aktiv ist. Für den ersten Urlaub muss eine gültige Temperatur vorliegen. Die Prüfung vor dem Speichern berücksichtigt weiterhin die unveränderten Originaldaten.
