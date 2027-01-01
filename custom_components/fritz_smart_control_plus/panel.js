@@ -268,8 +268,10 @@ class HeatWeek extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this.day = 0;
     this.targets = new Set();
+    this.cache = new Map();
+    this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -290,6 +292,11 @@ class HeatWeek extends HTMLElement {
     });
   }
   set hass(hass) {
+    if (this.started && this.ha?.user?.id !== hass.user?.id) {
+      this.cache.clear();
+      this.last.clear();
+      this.started = false;
+    }
     this.ha = hass;
     this.toggleAttribute("dark", !!hass.themes?.darkMode);
     if (!this.started) {
@@ -349,13 +356,7 @@ class HeatWeek extends HTMLElement {
     this.review = null;
     this.lastSelection = this.base?.selected || [];
   }
-  async load(mode) {
-    this.reset();
-    this.busy = true;
-    if (mode !== "item") {
-      this.uid = null;
-      this.rooms = this.templates = null;
-    }
+  clearDetail() {
     this.autoDraft =
       this.firmware =
       this.base =
@@ -364,48 +365,119 @@ class HeatWeek extends HTMLElement {
       this.windows =
       this.plug =
         null;
-    this.render();
+  }
+  showItem(data, at) {
+    this.clearDetail();
+    if (this.tab === "firmware") this.firmware = data;
+    else if (this.tab === "plugs") this.setPlug(data);
+    else if (this.tab === "windows") this.setWindows(data);
+    else if (this.tab === "plan") {
+      this.base = data;
+      this.draft = { ...data };
+    } else this.template = data;
+    this.fetched = new Date(at).toLocaleTimeString("de-DE");
+  }
+  async load(mode, force = false) {
+    const request = (this.pendingLoad = Symbol());
+    this.reset();
+    this.busy = true;
+    this.cached = false;
+    this.clearDetail();
+    if (mode !== "item") {
+      this.uid = null;
+      this.rooms = this.templates = null;
+    }
+    if (force || mode === "routers") this.cache.clear();
     try {
       if (mode === "routers") {
-        this.routers = await this.call("routers");
-        this.entry = Object.keys(this.routers)[0];
+        this.render();
+        const routers = await this.call("routers");
+        if (request !== this.pendingLoad) return;
+        this.routers = routers;
+        if (!Object.hasOwn(this.routers, this.entry))
+          this.entry = Object.keys(this.routers)[0];
         if (!this.entry) throw { message: "Keine geladene FRITZ!Box." };
         mode = "list";
       }
+      const group = JSON.stringify([this.entry, this.tab]);
+      const uid = this.uid ?? this.last.get(group);
+      const key = (id) => JSON.stringify([this.entry, this.tab, id]);
+      const prev = this.cache.get(key(uid));
+      const age = prev ? Date.now() - prev.at : Infinity;
+      const currentList =
+        this.tab === "templates" ? this.templates : this.rooms;
+      if (
+        age >= 0 &&
+        age < 120000 &&
+        (mode !== "item" || prev.list?.[uid] === currentList?.[uid])
+      ) {
+        if (mode === "list") {
+          if (this.tab === "templates") this.templates = prev.list;
+          else this.rooms = prev.list;
+          this.uid = uid;
+        }
+        this.showItem(structuredClone(prev.data), prev.at);
+        this.cached = true;
+        if (age < 15000 && !["plugs", "firmware"].includes(this.tab)) return;
+      }
+      this.render();
+      let data;
       if (this.tab === "firmware") {
-        this.firmware = await this.call("firmware");
-        this.fetched = new Date().toLocaleTimeString("de-DE");
-        return;
-      }
-      if (mode === "list") {
-        const list = await this.call(
-          this.tab === "templates"
-            ? "templates"
-            : this.tab === "plugs"
-              ? "plugs"
-              : "rooms",
+        data = await this.call("firmware");
+      } else if (mode === "list") {
+        const view = await this.call("browse", {
+          tab: this.tab,
+          ...(uid ? { uid } : {}),
+        });
+        if (request !== this.pendingLoad) return;
+        if (this.tab === "templates") this.templates = view.list;
+        else this.rooms = view.list;
+        this.uid = view.uid;
+        if (view.error) throw { code: view.error };
+        if (!this.uid) {
+          this.clearDetail();
+          this.cached = false;
+          this.cache.delete(key(uid));
+          return;
+        }
+        data = view.item;
+      } else {
+        const op = {
+          plan: "read",
+          windows: "window_read",
+          templates: "template",
+          plugs: "plug_read",
+        }[this.tab];
+        data = await this.call(
+          op,
+          this.tab === "templates" ? { uid: this.uid } : this.target,
         );
-        if (this.tab !== "templates") this.rooms = list;
-        else this.templates = list;
-        this.uid = Object.keys(list)[0];
       }
-      if (this.uid) {
-        if (this.tab === "plugs") {
-          this.setPlug(await this.call("plug_read", this.target));
-        } else if (this.tab === "windows") {
-          this.setWindows(await this.call("window_read", this.target));
-        } else if (this.tab === "plan") {
-          this.base = await this.call("read", this.target);
-          this.draft = { ...this.base };
-        } else this.template = await this.call("template", { uid: this.uid });
-      }
+      if (request !== this.pendingLoad) return;
+      const at = Date.now();
+      this.cached = false;
+      this.showItem(data, at);
+      this.last.set(group, this.uid);
+      this.cache.set(key(this.uid), {
+        at,
+        list: this.templates ?? this.rooms,
+        data: structuredClone(data),
+      });
+      if (this.cache.size > 32)
+        this.cache.delete(this.cache.keys().next().value);
     } catch (e) {
+      if (request !== this.pendingLoad) return;
+      this.clearDetail();
+      this.cache.clear();
+      this.cached = false;
       this.error =
         errors[e.code] ||
         "Abruf fehlgeschlagen. Verbindung und Zugriffsrechte prüfen.";
     } finally {
-      this.busy = false;
-      this.render();
+      if (this.pendingLoad === request) {
+        this.busy = false;
+        this.render();
+      }
     }
   }
   leave() {
@@ -498,7 +570,7 @@ class HeatWeek extends HTMLElement {
       if (this.leave()) this.load("routers");
       return;
     }
-    if (a === "refreshFirmware") return this.load("list");
+    if (a === "refreshFirmware") return this.load("list", true);
     if (["plan", "templates", "windows", "plugs", "firmware"].includes(a)) {
       if (a !== this.tab && this.leave()) {
         const keepRoom =
@@ -522,7 +594,7 @@ class HeatWeek extends HTMLElement {
     }
     if (this.plug) {
       if (a === "refreshPlug") {
-        if (this.leave()) this.load("item");
+        if (this.leave()) this.load("item", true);
         return;
       }
       if (a === "editAuto" && !this.dirty && this.plug.autoConfig)
@@ -645,6 +717,8 @@ class HeatWeek extends HTMLElement {
   async submit(op) {
     if (op === "commit" && (!this.review?.ticket || this.review.comparison))
       return;
+    this.cache.clear();
+    this.cached = false;
     this.busy = true;
     this.render();
     try {
@@ -1298,9 +1372,9 @@ class HeatWeek extends HTMLElement {
     this.shadowRoot.querySelector('[data-a="reload"]').disabled = this.busy;
     this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
   <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
-  <div class="bar"><div class="tabs">${btn("plan", "Wochenplan", this.tab === "plan" ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
+  <div class="bar"><div class="tabs">${btn("plan", "Thermostate", this.tab === "plan" ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
   ${options.length ? select("item", options, this.uid, plugTab ? "Steckdose" : plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
-  ${this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
+  ${this.cached ? `<small class="hint" role="status">Stand ${esc(this.fetched)} · ${this.busy ? "Wird aktualisiert …" : "Zum Aktualisieren oben ↻ wählen"}</small>` : this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
   ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
   ${this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
   </fieldset>${this.review ? this.dialog() : ""}`;

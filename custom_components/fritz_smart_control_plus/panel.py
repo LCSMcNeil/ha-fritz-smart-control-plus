@@ -15,7 +15,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, firmware, plugs, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.0/panel.js"
+URL = "/fritz-smart-control-plus/0.9.1/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -77,113 +77,114 @@ def current_presets(unit):
 def preview(cfg, uid):
     """Only return display data. Unknown template actions remain locked."""
     with api.session(cfg) as call:
-        raw = call(templates.ROOT + "/" + templates.valid_id(uid))
-        t = raw["template"]
-        if (
-            raw["UID"] != uid
-            or t.get("memberType") != "thermostat"
-            or t.get("isAutoCreated") is not False
-            or raw.get("scenario")
+        return preview_from(call, uid)
+
+
+def preview_from(call, uid):
+    raw = call(templates.ROOT + "/" + templates.valid_id(uid))
+    t = raw["template"]
+    if (
+        raw["UID"] != uid
+        or t.get("memberType") != "thermostat"
+        or t.get("isAutoCreated") is not False
+        or raw.get("scenario")
+    ):
+        raise api.Problem("unsafe_template")
+    rows = call("overview/units")
+    units = {r["UID"]: r for r in rows}
+    templates.ensure(len(units) == len(rows), "members")
+    names = {k: r["name"] for k, r in units.items()}
+    rooms = [names.get(k, "Unbekannter Regler") for k in t["memberUnitUids"]]
+    result = {
+        "name": raw["name"],
+        "rooms": rooms,
+        "presets": [current_presets(units.get(k, {})) for k in t["memberUnitUids"]],
+        "delay": raw.get("delayTime", 0)
+        if type(raw.get("delayTime", 0)) is int
+        else None,
+        "reason": "unknown",
+        "times": None,
+        "setting": None,
+        "limited": True,
+        "actions": [],
+    }
+    actions = raw.get("applyType")
+    if isinstance(actions, list):
+        result["actions"] = [s[:48] for s in actions if isinstance(s, str)][:10]
+    # Never pass the raw response, IDs, login data or executable actions through.
+    h = (t.get("interfaces") or {}).get("thermostatInterface") or {}
+    result["summer"] = (
+        summer_period(h) if "thermostatOnOff" in result["actions"] else None
+    )
+    spec = h.get("setPointTemperature") or {}
+    if templates.TEMP in result["actions"] and h.get("mode") == "setPointTemperature":
+        if spec.get("mode") == "temperature" and templates.valid_temp(
+            spec.get("celsius")
         ):
-            raise api.Problem("unsafe_template")
-        rows = call("overview/units")
-        units = {r["UID"]: r for r in rows}
-        templates.ensure(len(units) == len(rows), "members")
-        names = {k: r["name"] for k, r in units.items()}
-        rooms = [names.get(k, "Unbekannter Regler") for k in t["memberUnitUids"]]
-        result = {
-            "name": raw["name"],
-            "rooms": rooms,
-            "presets": [current_presets(units.get(k, {})) for k in t["memberUnitUids"]],
-            "delay": raw.get("delayTime", 0)
-            if type(raw.get("delayTime", 0)) is int
-            else None,
-            "reason": "unknown",
-            "times": None,
-            "setting": None,
-            "limited": True,
-            "actions": [],
-        }
-        actions = raw.get("applyType")
-        if isinstance(actions, list):
-            result["actions"] = [s[:48] for s in actions if isinstance(s, str)][:10]
-        # Never pass the raw response, IDs, login data or executable actions through.
-        h = (t.get("interfaces") or {}).get("thermostatInterface") or {}
-        result["summer"] = (
-            summer_period(h) if "thermostatOnOff" in result["actions"] else None
-        )
-        spec = h.get("setPointTemperature") or {}
-        if (
-            templates.TEMP in result["actions"]
-            and h.get("mode") == "setPointTemperature"
-        ):
-            if spec.get("mode") == "temperature" and templates.valid_temp(
-                spec.get("celsius")
-            ):
-                result["setting"] = f"{spec['celsius']:g} °C"
-            elif spec.get("mode") in ("reduced", "comfort"):
-                result["setting"] = "Eco" if spec["mode"] == "reduced" else "Komfort"
-        if templates.TIME in result["actions"] and t.get("timer"):
-            try:
-                # The timetable only contains labels, never infer temperatures.
-                fields = Plan.from_timer(t["timer"], 8, 28).fields()
-                result["times"] = {d: fields[d] for d in DAYS}
-            except api.ERRORS:
-                pass
-        result["edit_reason"] = "members"
+            result["setting"] = f"{spec['celsius']:g} °C"
+        elif spec.get("mode") in ("reduced", "comfort"):
+            result["setting"] = "Eco" if spec["mode"] == "reduced" else "Komfort"
+    if templates.TIME in result["actions"] and t.get("timer"):
         try:
-            members = t["memberUnitUids"]
-            if (
-                isinstance(members, list)
-                and members
-                and len(members) == len(set(members))
-                and all(api.eligible(units[k]) for k in members)
-            ):
-                labels = {k: names[k] for k in members}
-                result["edit_reason"] = "format"
-                values = template_editor.editable(raw, labels)
-                result["revision"] = template_editor.signature(raw, labels)
-                result["editable"] = values
-                result.pop("edit_reason")
-        except templates.TemplateError as exc:
-            if exc.field in {"members", "interfaces", "mode", "periods", "summer"}:
-                result["edit_reason"] = exc.field
+            # The timetable only contains labels, never infer temperatures.
+            fields = Plan.from_timer(t["timer"], 8, 28).fields()
+            result["times"] = {d: fields[d] for d in DAYS}
         except api.ERRORS:
             pass
-        # A combined schedule has its own validator. The legacy configuration
-        # dialog only accepts a single action and is not the panel's authority.
-        if "editable" in result and template_editor.ON_OFF in result["actions"]:
-            result.update(limited=False, reason=None)
-            return result
-        try:
-
-            def snapshot(path):
-                return (
-                    raw
-                    if path == templates.ROOT + "/" + templates.valid_id(uid)
-                    else call(path)
-                )
-
-            known = templates.read(snapshot, uid)
-        except templates.TemplateError as exc:
-            result["reason"] = {
-                "template.keys": "extra",
-                "thermostatInterface.mode / keys": "extra",
-                "applyType": "actions",
-                "timer / interfaces": "extra",
-                "UID / scenario / delayTime": "delay",
-            }.get(exc.field, "unknown")
-            return result
-        except api.Problem as exc:
-            result["reason"] = "devices" if str(exc) == "changed" else "connection"
-            return result
-        except api.ERRORS:
-            return result
-        result["limited"] = False
-        result["reason"] = None
-        result["rooms"] = list(known.rooms.values())
-        result["times"] = known.times
+    result["edit_reason"] = "members"
+    try:
+        members = t["memberUnitUids"]
+        if (
+            isinstance(members, list)
+            and members
+            and len(members) == len(set(members))
+            and all(api.eligible(units[k]) for k in members)
+        ):
+            labels = {k: names[k] for k in members}
+            result["edit_reason"] = "format"
+            values = template_editor.editable(raw, labels)
+            result["revision"] = template_editor.signature(raw, labels)
+            result["editable"] = values
+            result.pop("edit_reason")
+    except templates.TemplateError as exc:
+        if exc.field in {"members", "interfaces", "mode", "periods", "summer"}:
+            result["edit_reason"] = exc.field
+    except api.ERRORS:
+        pass
+    # A combined schedule has its own validator. The legacy configuration
+    # dialog only accepts a single action and is not the panel's authority.
+    if "editable" in result and template_editor.ON_OFF in result["actions"]:
+        result.update(limited=False, reason=None)
         return result
+    try:
+
+        def snapshot(path):
+            return (
+                raw
+                if path == templates.ROOT + "/" + templates.valid_id(uid)
+                else call(path)
+            )
+
+        known = templates.read(snapshot, uid)
+    except templates.TemplateError as exc:
+        result["reason"] = {
+            "template.keys": "extra",
+            "thermostatInterface.mode / keys": "extra",
+            "applyType": "actions",
+            "timer / interfaces": "extra",
+            "UID / scenario / delayTime": "delay",
+        }.get(exc.field, "unknown")
+        return result
+    except api.Problem as exc:
+        result["reason"] = "devices" if str(exc) == "changed" else "connection"
+        return result
+    except api.ERRORS:
+        return result
+    result["limited"] = False
+    result["reason"] = None
+    result["rooms"] = list(known.rooms.values())
+    result["times"] = known.times
+    return result
 
 
 def activation_snapshot(call, uid, name, revision):
@@ -336,6 +337,56 @@ def review(cfg, uid, name, base, fields):
     return old, new
 
 
+def browse(cfg, tab, preferred=None):
+    """Use one short-lived login for list + detail. Never reuse data across writes."""
+    with api.session(cfg) as get:
+        overview = None
+
+        def read(path):
+            nonlocal overview
+            if path != "overview/units":
+                return get(path)
+            if overview is None:
+                overview = get(path)
+            return overview
+
+        if tab == "templates":
+            items = templates.catalog_from(read)
+        elif tab == "plugs":
+            items = plugs.catalog_from(read)
+        elif tab in ("plan", "windows"):
+            items = api.devices_from(read)
+        else:
+            raise api.Problem("invalid")
+        uid = preferred if preferred in items else next(iter(items), None)
+        response = {"list": items, "uid": uid, "item": None}
+        if uid is None:
+            return response
+        try:
+            name = items[uid]
+            if tab == "templates":
+                item = preview_from(read, uid)
+                if item["name"] != name:
+                    raise api.Problem("changed")
+            elif tab == "plugs":
+                item = plugs.read(read, uid, name)
+            elif tab == "windows":
+                item = windows.read(read, uid, name).public()
+            else:
+                item = api.read_plan(read, uid, name).fields()
+        except api.ERRORS as exc:
+            # Keep the selector usable even if the first device is unsupported.
+            reason = str(exc) if isinstance(exc, api.Problem) else "connection"
+            response["error"] = (
+                reason
+                if reason in ("unsupported", "changed", "unsafe_template", "access")
+                else "connection"
+            )
+        else:
+            response["item"] = item
+        return response
+
+
 async def handle(hass, user, msg):
     entries = {
         e.entry_id: e
@@ -356,6 +407,8 @@ async def handle(hass, user, msg):
             raise api.Problem("changed")
         cfg = entry.data
         run = hass.async_add_executor_job
+        if op == "browse":
+            return await run(browse, cfg, msg["tab"], msg.get("uid"))
         if op == "firmware":
             return await run(firmware.inventory, cfg)
         if op == "plugs":
@@ -493,6 +546,7 @@ async def handle(hass, user, msg):
         vol.Required("op"): vol.In(
             (
                 "routers",
+                "browse",
                 "rooms",
                 "read",
                 "templates",
@@ -515,6 +569,7 @@ async def handle(hass, user, msg):
             )
         ),
         vol.Optional("entry"): str,
+        vol.Optional("tab"): vol.In(("plan", "windows", "templates", "plugs")),
         vol.Optional("uid"): str,
         vol.Optional("name"): str,
         vol.Optional("draft"): dict,

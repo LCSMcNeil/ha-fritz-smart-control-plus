@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.0 · Testversion für Home Assistant ab 2025.10**
+**0.9.1 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -8,7 +8,9 @@ Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-
 
 Die Ansicht **Smart Control+** unter `/fritz-heizplan` ist für Administratoren sichtbar. **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** bleibt als bisheriger Dialog erhalten. Es sind keine Dashboard-Ressourcen einzutragen.
 
-1. Regler wählen. Orange Balken zeigen Komfortzeiten in der Ortszeit der Box. Alle Lücken sind Eco. Wähle einen Tag, um Zeiten in Viertelstunden einzustellen. Mit **24:00** endet ein Zeitfenster um Mitternacht.
+Beim Öffnen einer Liste lädt das Panel die erste Detailansicht in derselben FRITZ!Box-Sitzung. Bei einem schnellen Wechsel zurück zu Thermostaten, Fenstern oder Vorlagen verwendet es bis zu 15 Sekunden lang den angezeigten Stand. Ältere Ansichten bis zwei Minuten erscheinen während der Aktualisierung schreibgeschützt. Steckdosen und Firmware werden beim Öffnen immer neu abgefragt. **↻** erzwingt einen neuen Abruf. Vor dem Speichern oder Aktivieren prüft die Integration den Stand direkt in der Box.
+
+1. Unter **Thermostate** einen Regler wählen. Orange Balken zeigen Komfortzeiten in der Ortszeit der Box. Alle Lücken sind Eco. Wähle einen Tag, um Zeiten in Viertelstunden einzustellen. Mit **24:00** endet ein Zeitfenster um Mitternacht.
 2. **Tag kopieren** ersetzt im Entwurf die Zeiten aller ausgewählten Tage. Eco, Komfort und der optionale adaptive Heizbeginn gelten für den ganzen Wochenplan.
 3. **Änderungen prüfen** liest den Ausgangsstand nochmals ein. Erst **Jetzt speichern** schreibt den geprüften Entwurf. Nach fünf Minuten verfällt die Bestätigung. Neue Prüfungen desselben Benutzers für dieselbe Box ersetzen die vorherige Vorschau. Bei Konflikten neu laden und vergleichen.
 4. **Vorlagen** zeigt gespeicherte Zeitfenster und die Komfortdauer pro Woche. Die Temperaturen an den Reglern sind separat gekennzeichnet.
@@ -79,9 +81,11 @@ Die REST-Schnittstelle dokumentiert eine Endzeit für den Sondermodus. Für eine
 
 ## Ventildiagnose ab 0.2.0
 
-**Auch bei bestehenden Installationen** startet nach dem Neustart ein lokaler Hintergrundabruf. Ein separater Container ist für die neuen Sensoren entbehrlich. Ein vorhandener Dienst oder eine REST-Konfiguration läuft unabhängig weiter und verursacht zusätzliche Exporte. Das Update ändert weder Heizpläne noch Dashboards.
+Unter **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren → Ventildiagnose · Abrufintervall** stehen 5, 10, 15, 30 oder 60 Minuten und **Nur manuell** zur Auswahl. Die Einstellung gilt pro Box und wirkt ohne Neustart. Ohne Auswahl bleiben 15 Minuten voreingestellt. Die allgemeine Abfrageoption von Home Assistant für die Integration eingeschaltet lassen, damit Sensoren und Knopf geladen werden.
 
-- Alle 15 Minuten lädt die Integration für alle Regler zusammen einen normalen Supportexport über HTTPS. Die Erzeugung kann mehrere Minuten dauern. Der Wochenplan-Editor bleibt währenddessen nutzbar.
+- Der Knopf **Ventildiagnose aktualisieren** unter den Entitäten der Integration startet einen gemeinsamen lokalen Supportexport für alle Regler der Box. Bei laufendem Export wird kein zweiter gestartet. Die Verarbeitung kann mehrere Minuten dauern. Ein manueller Start setzt den Abstand zum nächsten automatischen Abruf neu.
+- **Nur manuell** verhindert auch den automatischen Abruf beim Start von Home Assistant. Ein laufender Export schließt noch ab. Bestehende Werte können veralten. Nach einem Neustart stehen die Messwerte erst nach einem erfolgreichen Abruf zur Verfügung.
+- Ein separater Container ist entbehrlich. Ein vorhandener Dienst kann zusätzliche Exporte verursachen. Die Bedienung der Heizpläne ist unabhängig vom Abrufintervall.
 - Die Box muss dem eingerichteten Benutzer Zugriff auf die Supportdaten erlauben. Die Datei enthält vertrauliche Informationen. Sie wird zeilenweise im Arbeitsspeicher verarbeitet, weder gespeichert noch an externe Dienste übertragen. Nur die ausgewählten Messwerte gelangen als Sensoren in die HA-Historie. Keine Supportdatei in GitHub hochladen.
 - Unter **Geräte & Dienste** das jeweilige Thermostat öffnen. Die neuen Entitäten stehen in der Kategorie **Diagnose**. Die Erkennung gleicht die Geräteübersicht mit der AIN im Supportexport ab, auch wenn Namen doppelt vorkommen. Eine bestehende Gerätezuordnung der Integration `fritzbox` hat Vorrang. Ohne Treffer legt die Integration ein eigenes Gerät an.
 - Weitere Thermostate mit unterstütztem Datenformat kommen beim nächsten erfolgreichen Durchlauf hinzu. Nicht erreichbare Regler, fehlende Werte und fehlgeschlagene Abrufe erscheinen als nicht verfügbar. Bei einem eindeutigen Treffer zieht 0.2.1 die eigenen Sensoren zum vorhandenen Gerät um. Ihre bisherigen Entitäts-IDs bleiben erhalten. Leere, unbenutzte Platzhalter der Integration werden dabei abgekoppelt.

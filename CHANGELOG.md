@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.1 · Prüfversion
+
+- Der erste Reiter heißt **Thermostate**. Das Panel merkt sich die letzte Auswahl je Ansicht und Box.
+- Geräteliste und erste Details teilen sich eine Anmeldung. Doppelte Abfragen der Geräteübersicht innerhalb desselben Aufrufs entfallen. Beim Zurückwechseln zeigt das Panel kürzlich geladene Daten mit Zeitangabe. Vor Änderungen bleiben die Prüfungen direkt an der Box erhalten.
+- Die Ventildiagnose unterstützt Intervalle von 5, 10, 15, 30 oder 60 Minuten und einen rein manuellen Betrieb. Ein neuer Knopf startet einen Abruf pro Box. Die Voreinstellung bleibt bei 15 Minuten.
+
 ## 0.9.0 · Prüfversion
 
 - **Mit Reglern vergleichen** zeigt je Regler, welche Wochentage und Sommerzeiten eine Vorlage ändern würde. Bei einer Festtemperatur zeigt der Vergleich den aktuellen Sollwert, sofern die Box ihn eindeutig meldet.

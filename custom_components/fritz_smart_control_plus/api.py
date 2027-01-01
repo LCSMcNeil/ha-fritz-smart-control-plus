@@ -159,34 +159,39 @@ def eligible(u):
 
 def devices(cfg):
     with session(cfg) as call:
-        return {u["UID"]: u["name"] for u in call("overview/units") if eligible(u)}
+        return devices_from(call)
+
+
+def devices_from(call):
+    return {u["UID"]: u["name"] for u in call("overview/units") if eligible(u)}
+
+
+def read_plan(call, uid, name):
+    path = "configuration/units/" + urllib.parse.quote(uid, safe="")
+    u = call(path)
+    if not eligible(u) or u["UID"] != uid or u["name"] != name:
+        raise Problem("changed")
+    try:
+        return Plan.read(u)
+    except Unsupported as exc:
+        raise PlanError(str(exc)) from None
+    except KeyError as exc:
+        raise PlanError("missing " + str(exc.args[0])) from None
+    except (TypeError, ValueError, IndexError):
+        raise PlanError("weekly / interfaces") from None
 
 
 def transact(cfg, uid, name, old=None, new=None):
     path = "configuration/units/" + urllib.parse.quote(uid, safe="")
     with session(cfg) as call:
-
-        def read():
-            u = call(path)
-            if not eligible(u) or u["UID"] != uid or u["name"] != name:
-                raise Problem("changed")
-            try:
-                return Plan.read(u)
-            except Unsupported as exc:
-                raise PlanError(str(exc)) from None
-            except KeyError as exc:
-                raise PlanError("missing " + str(exc.args[0])) from None
-            except (TypeError, ValueError, IndexError):
-                raise PlanError("weekly / interfaces") from None
-
-        current = read()
+        current = read_plan(call, uid, name)
         if new is None:
             return current
         if current != old or current == new:
             raise Problem("changed")
         try:
             call(path, current.patch(new))
-            if read() != new:
+            if read_plan(call, uid, name) != new:
                 raise Problem("verification")
         except ERRORS:
             raise Problem("verification") from None

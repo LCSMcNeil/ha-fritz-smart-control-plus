@@ -31,10 +31,18 @@ const comparison = uid => uid === "p" ?
  {fields:weekly,summer:"01.05. bis 31.08.",devices:[
  {name:"Regler A",comfort:22,reduced:18,adaptive:true,changes:["mon","tue"],previous:{mon:"06:00-08:00",tue:"10:00-12:00"},summer:"Aus"},
  {name:"Regler <B>",comfort:20,reduced:17,adaptive:false,changes:[],previous:{},summer:"01.05. bis 31.08."}]};
-window.stored=0;window.activated=0;
+window.stored=0;window.activated=0;window.browsed=0;
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
+ case "browse":{
+  browsed++;
+  if(window.pauseBrowse) await new Promise((resolve,reject)=>{window.failBrowse=reject;});
+  const list=await panel.ha.callWS({op:{plan:"rooms",windows:"rooms",plugs:"plugs",templates:"templates"}[m.tab]});
+  const uid=m.uid in list?m.uid:Object.keys(list)[0];
+  const item=await panel.ha.callWS({op:{plan:"read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
+  return {list,uid,item};
+ }
  case "firmware":return [
  {name:"Test <A>",model:"Steckdose",version:"04.01",available:true,connected:true},
  {name:"LangerName".repeat(12),model:"Demo",version:null,available:null,connected:false},
@@ -101,6 +109,8 @@ def test(browser, width, height):
         assert page.evaluate("writes") == 0
 
     page.locator("#edit").wait_for()
+    assert page.locator('[data-a="plan"]').inner_text() == "Thermostate"
+    assert page.evaluate("browsed") == 1
     check()
     if os.getenv("PANEL_SHOTS"):
         page.screenshot(path=f"/tmp/week-{width}.png")
@@ -400,6 +410,27 @@ def test(browser, width, height):
     click("plan")
     assert page.locator(".day").count() == 7
     check()
+    # Returning to a recently opened plan reuses its details, unless forced.
+    before = page.evaluate("browsed")
+    click("firmware")
+    click("plan")
+    assert page.evaluate("browsed") == before
+    assert "Zum Aktualisieren" in page.locator("main").inner_text()
+    click("reload")
+    assert page.evaluate("browsed") == before + 1
+    click("firmware")
+    page.evaluate("""() => {
+        for(const v of panel.cache.values()) v.at-=20000;
+        window.pauseBrowse=true;
+    }""")
+    click("plan")
+    assert page.locator(".day").count() == 7
+    assert "Wird aktualisiert" in page.locator("main").inner_text()
+    assert page.locator('[data-a="day-1"]').is_disabled()
+    page.evaluate("window.failBrowse(new Error('offline'))")
+    page.locator('[role="alert"]').wait_for()
+    assert page.locator(".day").count() == 0
+    assert page.evaluate("panel.cache.size") == 0
     assert not errors, errors
     page.close()
 

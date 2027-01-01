@@ -30,13 +30,17 @@ def valid_id(uid):
 
 def catalog(cfg):
     with api.session(cfg) as call:
-        return {
-            row["UID"]: row["name"]
-            for row in call(OVERVIEW)
-            if row.get("template", {}).get("memberType") == "thermostat"
-            and not row["template"].get("isAutoCreated", False)
-            and not row.get("scenario")
-        }
+        return catalog_from(call)
+
+
+def catalog_from(call):
+    return {
+        row["UID"]: row["name"]
+        for row in call(OVERVIEW)
+        if row.get("template", {}).get("memberType") == "thermostat"
+        and not row["template"].get("isAutoCreated", False)
+        and not row.get("scenario")
+    }
 
 
 def targets(call, ids):

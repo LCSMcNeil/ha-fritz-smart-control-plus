@@ -148,6 +148,13 @@
         "data": {
           "confirm": "Start boost now"
         }
+      },
+      "diagnostics": {
+        "title": "Valve diagnostics",
+        "description": "One support export covers all thermostats on this router. Short intervals increase load. In manual mode use the Refresh valve diagnostics button. Active exports finish normally.",
+        "data": {
+          "support_interval": "Fetch support data"
+        }
       }
     },
     "error": {
@@ -195,6 +202,11 @@
       },
       "target": {
         "name": "Target temperature (diagnostic)"
+      }
+    },
+    "button": {
+      "refresh_valves": {
+        "name": "Refresh valve diagnostics ({box})"
       }
     }
   }

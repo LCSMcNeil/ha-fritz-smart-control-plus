@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from . import DOMAIN, api, controls, templates
+from . import DOMAIN, INTERVAL_KEY, MINUTES, api, controls, interval, templates
 from .plan import DAYS, Plan, Unsupported, clock
 
 
@@ -150,6 +150,30 @@ class Editor(config_entries.OptionsFlow):
             self.hass.config_entries.async_update_entry(entry, data=cfg)
         return self.async_create_entry(title="", data=dict(entry.options))
 
+    async def async_step_diagnostics(self, user_input=None):
+        entry = self.config_entry
+        values = {
+            str(n): f"{n} min" if n else self.tr("Nur manuell", "Manual only")
+            for n in MINUTES
+        }
+        if user_input is not None:
+            value = user_input[INTERVAL_KEY]
+            if value not in values:
+                return self.async_abort(reason="changed")
+            return self.async_create_entry(
+                title="", data={**entry.options, INTERVAL_KEY: int(value)}
+            )
+        return self.async_show_form(
+            step_id="diagnostics",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(INTERVAL_KEY, default=str(interval(entry))): choices(
+                        values
+                    )
+                }
+            ),
+        )
+
     async def async_step_init(self, user_input=None):
         if user_input is None:
             try:
@@ -183,6 +207,10 @@ class Editor(config_entries.OptionsFlow):
                     {
                         vol.Required("uid"): vol.In(
                             {
+                                "__diagnostics__": self.tr(
+                                    "Ventildiagnose · Abrufintervall",
+                                    "Valve diagnostics · polling interval",
+                                ),
                                 "__boost__": self.tr(
                                     "Temperatursensor und Boost",
                                     "Temperature sensor and boost",
@@ -196,6 +224,8 @@ class Editor(config_entries.OptionsFlow):
                     }
                 ),
             )
+        if user_input["uid"] == "__diagnostics__":
+            return await self.async_step_diagnostics()
         if user_input["uid"] == "__boost__":
             self.control_cfg = dict(self.config_entry.data)
             return await self.async_step_control()

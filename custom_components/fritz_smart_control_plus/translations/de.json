@@ -148,6 +148,13 @@
         "data": {
           "confirm": "Boost jetzt starten"
         }
+      },
+      "diagnostics": {
+        "title": "Ventildiagnose",
+        "description": "Ein Supportexport liest alle Regler der Box gemeinsam aus. Kurze Intervalle erhöhen die Last. Bei „Nur manuell“ startet der Knopf „Ventildiagnose aktualisieren“ den Abruf. Ein laufender Export schließt noch ab.",
+        "data": {
+          "support_interval": "Supportdaten abrufen"
+        }
       }
     },
     "error": {
@@ -195,6 +202,11 @@
       },
       "target": {
         "name": "Solltemperatur (Diagnose)"
+      }
+    },
+    "button": {
+      "refresh_valves": {
+        "name": "Ventildiagnose aktualisieren ({box})"
       }
     }
   }

@@ -107,11 +107,15 @@ def single(u):
 
 def catalog(cfg):
     with api.session(cfg) as call:
-        return {
-            u["UID"]: u["name"]
-            for u in call("overview/units")
-            if single(u) and windows.normalized(u.get("name"))
-        }
+        return catalog_from(call)
+
+
+def catalog_from(call):
+    return {
+        u["UID"]: u["name"]
+        for u in call("overview/units")
+        if single(u) and windows.normalized(u.get("name"))
+    }
 
 
 def require(ok):

@@ -21,10 +21,9 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from . import DOMAIN, api
+from . import DOMAIN, api, interval
 
 _LOGGER = logging.getLogger(__name__)
-INTERVAL = 900
 PARALLEL_UPDATES = 0
 # Keep running executor jobs serialized even during an entry reload.
 _EXPORT_LOCKS = {}
@@ -124,10 +123,35 @@ class ValveCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(f"Valve diagnostics unavailable ({code})") from None
 
     async def run(self):
+        entry = self.config_entry
+        runtime = entry.runtime_data
+        last_start = None
         while not self.hass.is_stopping:
-            start = monotonic()
-            await self.async_refresh()
-            await asyncio.sleep(max(1, INTERVAL - (monotonic() - start)))
+            runtime.wake.clear()
+            minutes = interval(entry)
+            if not runtime.manual:
+                if not minutes:
+                    await runtime.wake.wait()
+                    continue
+                if last_start is not None:
+                    delay = last_start + minutes * 60 - monotonic()
+                    if delay > 0:
+                        try:
+                            async with asyncio.timeout(delay):
+                                await runtime.wake.wait()
+                        except TimeoutError:
+                            pass
+                        continue
+            runtime.manual = False
+            runtime.exporting = True
+            last_start = monotonic()
+            try:
+                await self.async_refresh()
+            finally:
+                runtime.exporting = False
+            # A slow export should never trigger a catch-up burst.
+            if monotonic() - last_start >= minutes * 60:
+                last_start = monotonic()
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
