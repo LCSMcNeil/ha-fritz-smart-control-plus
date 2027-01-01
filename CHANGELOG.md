@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.6 · Prüfversion
+
+- Der Steckdosen-Editor zeigt vor der Vorschau an, welche Schaltzeiten doppelt belegt sind oder zweimal hintereinander ein- oder ausschalten. Die Prüfung umfasst den Wechsel von Sonntag auf Montag.
+- Bei identischen Tageszeiten sowie leeren oder ungültigen Minutenangaben für Countdown und Intervall bleibt der Entwurf zur Korrektur offen. Die Prüfung in Home Assistant bleibt bestehen.
+- Automatisierte Tests prüfen alle Wechsel zwischen deaktivierter Zeitschaltung, Wochenplan, Tagesplan, Intervall und Countdown mit simulierten Geräten.
+
 ## 0.9.5 · Prüfversion
 
 - Die Timerbearbeitung bleibt verfügbar, wenn die Box bei deaktivierter Zeitschaltung ein gültiges Paar aus täglicher Ein- und Ausschaltzeit speichert. Die Prüfung berücksichtigt auch Änderungen dieser Zeiten zwischen Vorschau und Bestätigung.

@@ -13,6 +13,7 @@ mock = """
 const panel=document.querySelector("fritz-heat-week");
 window.writes=0;
 window.plugWrites=0;
+window.plugReviews=0;
 window.lockWrites=0;
 const outlet={locks:{local:false,api:false},reason:"",revision:"r",active:true,timer:{timerMode:"disabled"},
  measurements:{power:0.625,energy:12.58,voltage:231.5,current:0.003},temperature:20.5,
@@ -89,6 +90,7 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
    return structuredClone(outlet);
  }
  case "plug_review":{
+   plugReviews++;
    if(m.uid!=="one"||m.name!=="Demo <A>"||m.revision!=="r")throw Error();
    next=structuredClone(m.draft);
    const k=Object.keys(next)[0];
@@ -407,8 +409,29 @@ def test(browser, width, height):
     assert "Einschalten" in page.locator(".plugs").inner_text()
     page.locator('[data-key="timerMode"]').select_option("weekly")
     assert api_lock.is_disabled()
+
+    def reject_timer(message=None):
+        reviews = page.evaluate("plugReviews")
+        click("review")
+        assert page.evaluate("plugReviews") == reviews
+        assert not page.locator("dialog").count()
+        if message:
+            error = page.locator(".timerError")
+            assert error.is_visible() and message in error.inner_text()
+        else:
+            assert page.locator(".plugs input:invalid").count() == 1
+        check()
+
+    reject_timer("Einschaltzeit")
     click("addEvent")
     click("addEvent")
+    page.locator('[data-key="at-1"]').fill("08:00")
+    reject_timer("Montag um 08:00 Uhr ist doppelt belegt")
+    page.locator('[data-key="at-1"]').fill("09:00")
+    click("addEvent")
+    page.locator('[data-key="weekday-2"]').select_option("6")
+    reject_timer("Sonntag um 10:00 Uhr und Montag um 08:00 Uhr")
+    click("removeEvent-2")
     page.locator('[data-key="weekday-1"]').select_option("2")
     page.locator('[data-key="at-1"]').fill("21:17")
     page.locator('[data-key="at-1"]').blur()
@@ -422,6 +445,9 @@ def test(browser, width, height):
     click("discardPlug")
     assert page.locator(".event").count() == 2
     page.locator('[data-key="timerMode"]').select_option("countdown")
+    for bad in ("", "0", "60001", "1.5"):
+        page.locator('[data-key="minutes"]').fill(bad)
+        reject_timer()
     page.locator('[data-key="minutes"]').fill("15")
     page.locator('[data-key="minutes"]').blur()
     click("review")
@@ -451,12 +477,16 @@ def test(browser, width, height):
     assert page.evaluate("plugWrites") == 4
     check()
     page.locator('[data-key="timerMode"]').select_option("daily")
+    page.locator('[data-key="daily-turnOn"]').fill("20:00")
+    reject_timer("unterschiedliche Uhrzeiten")
     page.locator('[data-key="daily-turnOn"]').fill("23:45")
     page.locator('[data-key="daily-turnOff"]').fill("00:10")
     click("review")
     assert "00:10 am Folgetag" in page.locator("dialog").inner_text()
     click("commit")
     page.locator('[data-key="timerMode"]').select_option("rhythmic")
+    page.locator('[data-key="rhythm-onTime"]').fill("721")
+    reject_timer()
     page.locator('[data-key="rhythm-onTime"]').fill("15")
     click("review")
     assert "15 Min. ein" in page.locator("dialog").inner_text()

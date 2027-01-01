@@ -148,6 +148,25 @@ const timerNotes = {
   unsupported:
     "Diese Art der Zeitschaltung lässt sich nur in der FRITZ!Box bearbeiten.",
 };
+function timerProblem({ daily, weekly }) {
+  if (daily && daily.turnOn.time === daily.turnOff.time)
+    return "Wähle unterschiedliche Uhrzeiten zum Ein- und Ausschalten.";
+  if (!weekly) return "";
+  if (weekly.length < 2)
+    return "Füge mindestens eine Einschaltzeit und eine Ausschaltzeit hinzu.";
+  // Keep the edit order stable. The box runs the week as a cycle.
+  const sorted = [...weekly].sort((a, b) => a.time - b.time);
+  const when = (event) =>
+    `${dayNames[Math.floor(event.time / 1440)]} um ${hhmm(event.time)} Uhr`;
+  const duplicate = sorted.find((e, i) => i && e.time === sorted[i - 1].time);
+  if (duplicate) return `${when(duplicate)} ist doppelt belegt.`;
+  for (const [i, event] of sorted.entries()) {
+    const previous = sorted.at(i - 1);
+    if (previous.onOff === event.onOff)
+      return `${when(previous)} und ${when(event)} stehen beide auf „${onOff(event.onOff)}“. Ein und Aus müssen sich abwechseln.`;
+  }
+  return "";
+}
 const describePlug = ({ active, timer, timerInfo, autoRule }) => {
   if (autoRule)
     return autoRule.enabled
@@ -316,7 +335,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.5</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.6</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -695,6 +714,17 @@ class HeatWeek extends HTMLElement {
       return;
     }
     if (a === "review" || a === "commit") {
+      if (a === "review" && this.plug) {
+        for (const input of this.wrap.querySelectorAll(".plugs input:not([type=checkbox])"))
+          if (!input.reportValidity()) return;
+        const problem = timerProblem(this.draft);
+        if (problem) {
+          const note = this.wrap.querySelector(".timerError");
+          note.textContent = problem;
+          note.hidden = false;
+          return;
+        }
+      }
       this.submit(a);
       return;
     }
@@ -1241,6 +1271,7 @@ class HeatWeek extends HTMLElement {
       }
     }
     if ((key === "minutes" || /^(at|daily|rhythm)-/.test(key)) && !this.error) {
+      this.wrap.querySelector(".timerError").hidden = true;
       this.wrap.querySelector('[data-a="switchPlug"]').disabled = this.dirty;
       this.wrap.querySelector(".draftHint").hidden = !this.dirty;
       const controls = this.wrap.querySelector(".locks");
@@ -1413,10 +1444,11 @@ class HeatWeek extends HTMLElement {
             c.mode,
             "Aktion",
           )}
-      <label>Minuten (1 bis 60.000)<input type="number" min="1" max="60000" step="1" data-key="minutes" value="${c.time}"></label>
+      <label>Minuten (1 bis 60.000)<input type="number" min="1" max="60000" step="1" required data-key="minutes" value="${c.time}"></label>
       <small>Wiederkehrende Regel in der Box. Der Countdown beginnt mit dem entsprechenden Schaltvorgang.</small>`
         : ""
     }
+    <p class="msg error timerError" role="alert" hidden></p>
     <footer>${btn("discardPlug", "Verwerfen", "outline", !this.dirty)}${btn("review", "Zeitplan prüfen", "primary", !this.dirty)}</footer>`;
   }
   plugDialog() {

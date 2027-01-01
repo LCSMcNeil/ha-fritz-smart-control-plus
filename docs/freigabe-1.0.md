@@ -1,6 +1,6 @@
 # Vorbereitung der Version 1.0
 
-Stand: 0.9.5. Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+Stand: 0.9.6 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
 
 ## Projekt und Validierung
 
@@ -8,13 +8,13 @@ Stand: 0.9.5. Diese Liste dokumentiert den Weg zur ersten regulären Veröffentl
 - [x] Eigene Integrations-Domain, Manifest, `hacs.json`, Einrichtung über Home Assistant, lokales Symbol
 - [x] Deutsche Anleitung für HACS und Marketplace sowie Bildschirmfotos mit Beispieldaten
 - [x] Automatisierte Python-, Chromium- und WebKit-Prüfungen
-- [x] HACS- und Hassfest-Prüfungen ohne ausgeschlossene Tests für 0.9.4
-- [ ] Repository-Beschreibung, Themen und aktivierte Issues in den GitHub-Einstellungen abschließend prüfen
+- [x] HACS- und Hassfest-Prüfungen ohne ausgeschlossene Tests für [0.9.5](https://github.com/LCSMcNeil/ha-fritz-smart-control-plus/actions/runs/53209899186)
+- [x] Repository-Beschreibung, Themen und aktivierte Issues auf GitHub geprüft
 - [ ] Optional passende Marketplace-Kategorien und Verbindungsart im Manifest prüfen, unter Beachtung der Mindestversion von Home Assistant
 
 ## Praxistests
 
-Die automatisierten Tests arbeiten mit simulierten Antworten. Die installierte Integration wurde bereits lesend auf einem realen System geprüft. Schreibfunktionen, die nur mit simulierten Antworten geprüft wurden, brauchen noch eine Freigabe und einen kontrollierten Praxistest. Dabei müssen Soll und Ist getrennt beurteilt werden.
+Die automatisierten Tests arbeiten mit simulierten Antworten. Die bestätigten Schreibtests mit echten Geräten sind unten aufgeführt. Schreibfunktionen, die nur mit simulierten Antworten geprüft wurden, brauchen noch eine Freigabe und einen kontrollierten Praxistest. Dabei müssen Soll und Ist getrennt beurteilt werden.
 
 | Bereich | Prüfpunkte |
 | --- | --- |
@@ -46,7 +46,9 @@ Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibt
 
 - Bei der FRITZ!Smart Energy 200 mit Firmware 04.32 blieb nach dem Abschalten ein Feld `daily` im Modus `disabled` erhalten. Version 0.9.4 sperrte daraufhin die Timerbearbeitung.
 - [x] 0.9.5 prüft gespeicherte Tageszeiten im deaktivierten Modus mit denselben Regeln wie aktive Tageszeiten. Tests decken das Abschalten, erneute Bearbeiten, zwischenzeitliche Änderungen und ungültige Kombinationen ab.
-- [ ] An echter Hardware prüfen, ob die gespeicherten Werte diesem Format entsprechen und der Timer nach dem Abschalten wieder bearbeitet werden kann. Weitere Wechsel zwischen den Timermodi bleiben zu prüfen.
+- [x] Mit 0.9.5 an der FRITZ!Smart Energy 200 (04.32) die Tageszeiten gespeichert, den Timer deaktiviert und die erneute Bearbeitbarkeit geprüft. Der Ausgangszustand einschließlich Revision wurde wiederhergestellt.
+- [x] Nachkontrolle mit 0.9.5 über das Panel-Protokoll. Die deaktivierte Zeitschaltung ist lesbar und bearbeitbar. Der Vergleich der Testvorlage mit dem FRITZ!Smart Thermo 302 zeigt keine Abweichung bei den sieben Wochentagen und beim Sommerbetrieb.
+- [ ] Weitere Wechsel zwischen den Timermodi an einer geeigneten Testlast prüfen. Die automatisierten Tests für 0.9.6 simulieren alle 20 gerichteten Wechsel und fünf unveränderte Eingaben. Sie können nicht nachweisen, welche inaktiven Felder die jeweilige Firmware beibehält.
 
 ## Freigabe und Katalog
 

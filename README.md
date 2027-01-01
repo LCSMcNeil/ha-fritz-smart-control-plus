@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.5 · Testversion für Home Assistant ab 2025.10**
+**0.9.6 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -38,7 +38,7 @@ Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei ein
 - **Kopieren** erstellt eine eigenständige Vorlage mit denselben Reglern und Aktionen. **Umbenennen** ändert ausschließlich den Namen der vorhandenen Vorlage. Diese Funktionen stehen für bearbeitbare Wochen- und Festtemperaturvorlagen zur Verfügung. Szenarien, automatisch angelegte Vorlagen, verzögerte Aktionen und unbekannte Kombinationen sind ausgeschlossen.
 - Wähle einen eindeutigen Namen mit maximal 39 Zeichen und 79 UTF-8-Bytes. Vor der Bestätigung prüft das Panel die Quelle und die Zielregler. Beim Speichern vergleicht es zusätzlich die Vorlagenliste mit dem Stand der Vorschau. Die Integration aktiviert dabei keine Vorlage. Bei unklarer Rückmeldung die Liste direkt in der Box kontrollieren, bevor du erneut speicherst.
 
-Erstellen, Kopieren und Umbenennen wurden mit simulierten FRITZ!Box-Antworten getestet.
+Eine Wochenvorlage mit Sommerbetrieb wurde an einem FRITZ!Smart Thermo 302 erstellt, bearbeitet, aktiviert und umbenannt. Der ursprüngliche Plan wurde über die Vorlage wiederhergestellt. Das Kopieren wurde mit simulierten Antworten geprüft.
 
 ## Gerätefirmware ab 0.8.0
 
@@ -63,13 +63,13 @@ Der separate Admin-Befehl `fritz_smart_control_plus/plug_locks` prüft die Gerä
 
 - **Messwerte und Verlauf** zeigen die Angaben der Box. Die Uhrzeit bezeichnet den Abruf. Die Balken laufen von älteren zu neueren Werten. Die Stundenansicht zeigt Leistung in W, längere Zeiträume zeigen Energie je Intervall in kWh. Lücken stehen für fehlende Werte. Abhängig vom Gerät sind weniger Zeiträume verfügbar. Für vorhandene Messpunkte zeigt das Panel den Mittelwert der Leistung oder die Summe der Energiewerte.
 - **Ein- oder Ausschalten** öffnet eine Vorschau. Erst die Bestätigung sendet einen einzelnen Schaltbefehl. Wenn die Anzeige verzögert reagiert, fragt die Integration den Zustand bis zu vier weitere Male ab. Der Schaltbefehl wird dabei nur einmal gesendet. Beim Ausschalten verlieren angeschlossene Geräte sofort den Strom.
-- **Wochenplan** enthält Schaltpunkte in Ortszeit der Box. Füge pro Zeitraum einen Ein- und einen Ausschaltpunkt hinzu. Bei Zeiten über Mitternacht den Folgetag wählen. Die Vorschau sortiert alle Punkte. Sie müssen sich auch über die Wochengrenze abwechseln.
+- **Wochenplan** enthält Schaltpunkte in Ortszeit der Box. Füge pro Zeitraum einen Ein- und einen Ausschaltpunkt hinzu. Bei Zeiten über Mitternacht den Folgetag wählen. Bei **Zeitplan prüfen** meldet der Editor doppelte Zeiten und nennt die Schaltpunkte, die sich auch über die Wochengrenze hinweg nicht abwechseln. Die Vorschau sortiert alle Punkte.
 - **Täglich** schaltet einmal pro Tag ein und aus. Liegt die Ausschaltzeit vor der Einschaltzeit, endet der Zeitraum am Folgetag. **Intervall** wiederholt abwechselnd eine Ein- und eine Aus-Phase von jeweils 1 bis 720 Minuten.
 - **Abschaltautomatik** trennt angeschlossene Geräte vom Strom, wenn die Leistung für die angegebene Dauer unter dem Standby-Grenzwert liegt oder den Überlast-Grenzwert überschreitet. Überlast steht nur bei ausdrücklicher Unterstützung zur Auswahl. Wähle die Regel, gib Watt und Sekunden an (mindestens 20 Sekunden, danach in Zehnerschritten) und wähle **Regel prüfen**. Vergleiche Gerät und Werte vor **Regel speichern**. Bei ausgeschalteter Automatik können beide Eingabefelder leer sein. Trage in diesem Fall beide Werte selbst ein. Unklare Regeln bleiben schreibgeschützt. Beachte die zulässige Last der Steckdose. Die Automatik ersetzt keine elektrische Schutzeinrichtung.
 - Manche Geräte behalten beim Abschalten die letzten Tageszeiten. Bei „Keine Zeitschaltung“ prüft das Panel diese Zeiten beim Lesen. Es sendet sie beim Deaktivieren nicht mit. Unvollständige oder widersprüchliche Angaben sperren die Timerbearbeitung.
 - **Countdown** ist eine wiederkehrende Regel. Beispielsweise schaltet die Box nach jedem Einschalten nach 30 Minuten wieder aus. **Keine Zeitschaltung** deaktiviert den Timer. Speichern ersetzt die bisherige Zeitschaltung und kann den Schaltzustand sofort ändern. Die Box kann bei abgeschalteten Sonnenzeiten noch einen Ort gespeichert haben. Das Panel gibt keine Koordinaten aus und prüft nach dem Speichern, ob der Ort erhalten blieb. Aktive Sonnenzeiten und unvollständig erkannte Zeitpläne lassen sich im Panel nicht ersetzen.
 
-Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszustand und den aktuellen Stand. Bei einer Abweichung die Daten neu laden. Nach dem Schreiben wird der Stand in der Box erneut gelesen. Bei unklarer Rückmeldung zuerst am Gerät und in der FRITZ!Box prüfen. Es gibt keinen automatischen zweiten Schreibversuch. Die Tests für die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) nutzen simulierte Steckdosen. An einer FRITZ!Smart Energy 200 wurden manuelles Schalten, Standby-Abschaltung und Countdown mit anschließender Wiederherstellung der Einstellungen geprüft.
+Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszustand und den aktuellen Stand. Bei einer Abweichung die Daten neu laden. Nach dem Schreiben wird der Stand in der Box erneut gelesen. Bei unklarer Rückmeldung zuerst am Gerät und in der FRITZ!Box prüfen. Es gibt keinen automatischen zweiten Schreibversuch. Die Tests für die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) nutzen simulierte Steckdosen. An einer FRITZ!Smart Energy 200 wurden manuelles Schalten, lokale Bediensperre, Standby-Abschaltung, Countdown und die Rückkehr von täglicher zu deaktivierter Zeitschaltung geprüft. Die ursprünglichen Einstellungen wurden wiederhergestellt.
 
 ## Fensterzuordnung ab 0.6.0
 

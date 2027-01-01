@@ -537,6 +537,39 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertEqual(len(self.writes), 2)
 
+    async def test_all_timer_mode_transitions(self):
+        schedules = [
+            {"timerMode": "disabled"},
+            {"timerMode": "countdown", "countdown": {"mode": "turnOff", "time": 1}},
+            {"timerMode": "rhythmic", "rhythmic": {"onTime": 1, "offTime": 720}},
+            {
+                "timerMode": "daily",
+                "daily": {"turnOn": {"time": 1439}, "turnOff": {"time": 0}},
+            },
+            {
+                "timerMode": "weekly",
+                "weekly": [{"time": 0, "onOff": False}, {"time": 10079, "onOff": True}],
+            },
+        ]
+        for source in schedules:
+            for target in schedules:
+                with self.subTest(source=source["timerMode"], target=target["timerMode"]):
+                    self.writes.clear()
+                    self.unit["timer"] = {**deepcopy(plugs.EMPTY), **deepcopy(source)}
+                    if source["timerMode"] == "disabled":
+                        self.unit["timer"]["daily"] = deepcopy(schedules[3]["daily"])
+                    if source == target:
+                        with self.assertRaises(api.Problem):
+                            await self.review(timer=target)
+                        self.assertFalse(self.writes)
+                        continue
+                    preview = await self.review(timer=target)
+                    self.assertEqual(preview["before"], {"timer": source})
+                    self.assertFalse(self.writes)
+                    result = await self.commit(preview)
+                    self.assertEqual(result["timer"], target)
+                    self.assertEqual(self.writes, [{"timer": target}])
+
     async def test_retained_daily_after_disabling(self):
         daily = {"turnOn": {"time": 0}, "turnOff": {"time": 1439}}
         self.unit["timer"] = {"timerMode": "daily", "daily": daily}
