@@ -1,5 +1,12 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.4 · Prüfversion
+
+- Beim Laden von Geräteansichten bleibt der Wechsel zwischen Bereichen möglich. Verspätete Antworten und Fehler verlassen die aktuell gewählte Ansicht unverändert. Die Navigation bleibt bei Prüfungen und Schreibvorgängen gesperrt.
+- Auf dem Handy belegen die fünf Bereiche zwei Zeilen. „Als Vorlage speichern“ steht bei den Speicheraktionen unter dem Wochenplan.
+- Nach einem Benutzerwechsel verwirft das Panel ausstehende Vorschauen. Widerspricht das mitgesendete Ziel der Bestätigung, verwirft die Integration das Ticket.
+- Neue Tests für gleichzeitige Bestätigungen, Benutzerwechsel und die Versionsangaben des Panels. Die Browserprüfung läuft in GitHub Actions mit Chromium und WebKit. Die Anleitung zeigt beide Bildschirmgrößen mit Beispieldaten.
+
 ## 0.9.3 · Prüfversion
 
 - Wochenvorlagen direkt vom Regler übernehmen, Sommerbetrieb mitnehmen und Sonderwochen im grafischen Editor vorbereiten.

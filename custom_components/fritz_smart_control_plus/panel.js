@@ -222,7 +222,10 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 :focus-visible{outline:3px solid #3099fa;outline-offset:1px}
 .primary{color:white;background:#006c72}.soft{background:var(--selected)}.outline{border-color:var(--line)}
 .row,footer{justify-content:space-between;flex-wrap:wrap}.bar{justify-content:space-between;margin:18px 0;flex-wrap:wrap}
-.tabs{gap:3px;background:var(--track);border-radius:14px;padding:4px}.tabs button{flex:auto;background:transparent;color:var(--muted);white-space:nowrap}.tabs .on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #00283314}
+.tabs{flex-wrap:wrap;gap:3px;background:var(--track);border-radius:14px;padding:4px}.tabs button{flex:auto;background:transparent;color:var(--muted);white-space:nowrap}.tabs .on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #00283314}
+.loading{display:flex;align-items:center;gap:9px;color:var(--muted);margin:12px 0}
+.loading::before{content:"";width:14px;height:14px;border:2px solid var(--track);border-top-color:var(--accent);border-radius:50%;animation:turn 1s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.loading::before{animation:none}}
 .regNav{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .regNav button{flex:1 1 auto}
 .regGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
@@ -252,10 +255,11 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 @media(min-width:1000px){.event{grid-template-columns:1.55fr 1.15fr .85fr 1.1fr}.event button{padding-inline:3px}}
 @media(max-width:720px){.plugs{grid-template-columns:minmax(0,1fr)}}
 .inventory ul{list-style:none;padding:0;margin:16px 0 0}.inventory li{display:grid;align-items:center;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px;overflow-wrap:anywhere;border-top:1px solid var(--line);padding:14px 0}.inventory li span{justify-self:end;text-align:right}.inventory small{display:block}.inventory h2{margin-bottom:4px}
-@media(max-width:650px){.inventory li{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.inventory li div+div{text-align:right}.inventory li span{grid-column:1/-1;justify-self:start;margin:0}.tabs{display:grid;width:100%;grid-template-columns:1fr 1fr}.tabs button:last-child{grid-column:1/-1}.tabs button{font-size:14px;padding-inline:4px}}
+@media(max-width:650px){.inventory li{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.inventory li div+div{text-align:right}.inventory li span{grid-column:1/-1;justify-self:start;margin:0}.tabs{display:grid;width:100%;grid-template-columns:repeat(6,minmax(0,1fr))}.tabs button{grid-column:span 2;font-size:14px;padding-inline:2px}.tabs button:nth-child(-n+2){grid-column:span 3}}
+@media(max-width:350px){.tabs button{font-size:13px;white-space:normal;overflow-wrap:anywhere}}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:19px;padding:20px;min-width:0;box-shadow:0 3px 9px #0e404405}
 .prefs{display:grid;grid-template-columns:1fr 1fr 1.4fr;align-items:center;gap:18px;margin-bottom:16px}
-.pill{justify-content:space-between;font-weight:600}.pill select{padding-inline:7px}.dot{display:inline-block;width:11px;height:11px;border-radius:4px;background:var(--warm);margin-right:7px}.eco{background:var(--track);border:1px solid var(--muted)}
+.pill{justify-content:space-between;font-weight:600}.pill select{padding-left:7px}.dot{display:inline-block;width:11px;height:11px;border-radius:4px;background:var(--warm);margin-right:7px}.eco{background:var(--track);border:1px solid var(--muted)}
 .adapt{display:flex;align-items:center;gap:10px;cursor:pointer}input{width:21px;height:21px;accent-color:#007674;flex-shrink:0}.adapt small{display:block}
 .grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(325px,1fr);gap:16px;align-items:start}
 .scale,.day{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;width:100%;gap:8px;text-align:left;padding:9px 12px}
@@ -265,7 +269,7 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 .track{display:block;height:14px;border-radius:5px;position:relative;background:var(--track);overflow:hidden}
 .track i{position:absolute;background:var(--warm);height:100%;border-radius:3px}
 .track:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--paper) calc(25% - 1px) 25%)}
-.range{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;margin:12px 0}.range select{width:100%;padding-inline:6px}.range button{font-size:22px;padding:0}
+.range{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;margin:12px 0}.range select{width:100%;padding-left:6px}.range button{font-size:22px;padding:0}
 hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .wide{width:100%}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}.choices button{border-color:var(--line)}.choices .soft{border-color:var(--accent)}
 footer{margin-top:16px;gap:6px}footer small{margin-right:auto}.msg{padding:12px;margin:12px 0;background:var(--selected);border-radius:12px}.error{color:var(--warn);font-weight:600}.hint{margin-top:12px;display:block}
@@ -312,7 +316,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.3</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.4</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -326,7 +330,11 @@ class HeatWeek extends HTMLElement {
             composed: true,
           }),
         );
-      else if (a && !this.busy) this.action(a);
+      else if (
+        a &&
+        (!this.busy || (this.canNavigate && e.target.closest(".tabs, .regNav")))
+      )
+        this.action(a);
     });
     this.shadowRoot.addEventListener("input", (e) => {
       if (!this.busy && this.library && e.target.dataset.key === "title")
@@ -340,17 +348,29 @@ class HeatWeek extends HTMLElement {
     if (this.started && this.ha?.user?.id !== hass.user?.id) {
       this.cache.clear();
       this.last.clear();
+      this.routers = this.entry = null;
+      this.submitting = false;
       this.started = false;
     }
     this.ha = hass;
     this.toggleAttribute("dark", !!hass.themes?.darkMode);
     if (!this.started) {
       this.started = true;
+      this.session = Symbol();
       this.load("routers");
     }
   }
-  call(op, extra = {}) {
-    return this.ha.callWS({
+  get canNavigate() {
+    return (
+      !!this.entry &&
+      !!this.pendingLoad &&
+      !this.findingRouter &&
+      !this.submitting
+    );
+  }
+  async call(op, extra = {}) {
+    const session = this.session;
+    const result = await this.ha.callWS({
       type: op.startsWith("lock_")
         ? "fritz_smart_control_plus/plug_locks"
         : "fritz_smart_control_plus/week",
@@ -358,6 +378,8 @@ class HeatWeek extends HTMLElement {
       ...(this.entry ? { entry: this.entry } : {}),
       ...extra,
     });
+    if (session !== this.session) throw { code: "changed" };
+    return result;
   }
   get locksDirty() {
     return (
@@ -438,11 +460,13 @@ class HeatWeek extends HTMLElement {
       this.rooms = this.templates = null;
     }
     if (force || mode === "routers") this.cache.clear();
+    this.findingRouter = mode === "routers";
     try {
       if (mode === "routers") {
         this.render();
         const routers = await this.call("routers");
         if (request !== this.pendingLoad) return;
+        this.findingRouter = false;
         this.routers = routers;
         if (!Object.hasOwn(this.routers, this.entry))
           this.entry = Object.keys(this.routers)[0];
@@ -530,6 +554,7 @@ class HeatWeek extends HTMLElement {
         "Abruf fehlgeschlagen. Verbindung und Zugriffsrechte prüfen.";
     } finally {
       if (this.pendingLoad === request) {
+        this.pendingLoad = null;
         this.busy = false;
         this.render();
       }
@@ -808,6 +833,7 @@ class HeatWeek extends HTMLElement {
       this.wrap.querySelector("#copy").scrollIntoView({ block: "nearest" });
   }
   async beginLibrary(kind, selected) {
+    const session = this.session;
     const source = this.targetForLibrary(kind, selected);
     this.busy = true;
     this.render();
@@ -839,11 +865,14 @@ class HeatWeek extends HTMLElement {
       this.reset();
       this.library = flow;
     } catch (e) {
+      if (session !== this.session) return;
       this.error = errors[e.code] || "Quelle konnte nicht geladen werden.";
     } finally {
-      this.busy = false;
-      this.render();
-      this.wrap.querySelector('[data-key="title"]')?.focus();
+      if (session === this.session) {
+        this.busy = false;
+        this.render();
+        this.wrap.querySelector('[data-key="title"]')?.focus();
+      }
     }
   }
   targetForLibrary(kind, selected) {
@@ -923,6 +952,8 @@ class HeatWeek extends HTMLElement {
   async submit(op) {
     if (op === "commit" && (!this.review?.ticket || this.review.comparison))
       return;
+    const session = this.session;
+    this.submitting = true;
     this.cache.clear();
     this.cached = false;
     this.busy = true;
@@ -941,6 +972,7 @@ class HeatWeek extends HTMLElement {
         this.tab = "templates";
         this.last.set(JSON.stringify([this.entry, this.tab]), saved.uid);
         await this.load("list", true);
+        if (session !== this.session) return;
         if (this.uid === saved.uid && this.template)
           this.notice = "Vorlage gespeichert und geprüft. Keine Aktivierung.";
         else this.error = "Gespeichert. Vorschau bitte neu laden.";
@@ -1040,6 +1072,7 @@ class HeatWeek extends HTMLElement {
             confirm: true,
           });
           await this.load("item");
+          if (session !== this.session) return;
           if (this.template)
             this.notice =
               result?.verified === true
@@ -1054,6 +1087,7 @@ class HeatWeek extends HTMLElement {
           });
           if (saved?.verified !== true) throw { code: "verification" };
           await this.load("item");
+          if (session !== this.session) return;
           if (this.template)
             this.notice =
               "Vorlage gespeichert und geprüft. Die Heizung läuft unverändert weiter.";
@@ -1064,6 +1098,7 @@ class HeatWeek extends HTMLElement {
         this.notice = "Gespeichert und in der FRITZ!Box geprüft.";
       }
     } catch (e) {
+      if (session !== this.session) return;
       this.review = null;
       if (this.library && (op === "commit" || e.code === "changed"))
         this.clearDetail();
@@ -1095,12 +1130,15 @@ class HeatWeek extends HTMLElement {
           ? errors.verification
           : "Prüfung fehlgeschlagen. Bitte Verbindung prüfen.");
     } finally {
-      this.busy = false;
-      this.render();
-      if (this.error)
-        this.wrap
-          .querySelector('[role="alert"]')
-          ?.scrollIntoView({ block: "nearest" });
+      if (session === this.session) {
+        this.submitting = false;
+        this.busy = false;
+        this.render();
+        if (this.error)
+          this.wrap
+            .querySelector('[role="alert"]')
+            ?.scrollIntoView({ block: "nearest" });
+      }
     }
   }
   editor() {
@@ -1150,7 +1188,7 @@ class HeatWeek extends HTMLElement {
   <hr>${btn("copy", this.copy ? "Kopieren abbrechen" : "Tag kopieren", "wide outline")}
   ${this.copy ? `<div id="copy"><p class="hint">Alle Zeiten von ${day} ersetzen die Zeiten der ausgewählten Tage im Entwurf.</p><div class="choices">${days.map((k, i) => (i === this.day ? "" : `<button data-a="toggle-${i}" class="${this.targets.has(i) ? "soft" : ""}" aria-pressed="${this.targets.has(i)}">${this.targets.has(i) ? "✓ " : ""}${dayNames[i].slice(0, 2)}</button>`)).join("")}</div><div class="row">${btn("all", "Alle")}${btn("transfer", "Übernehmen (" + this.targets.size + ")", "primary", !this.targets.size)}</div></div>` : ""}
   </section></div>
-  <footer><small>${this.dirty ? "Entwurf · noch nicht gespeichert" : "Stand der FRITZ!Box"}</small>${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty || p.reduced > p.comfort || this.copy || seasonError)}</footer>`
+  <footer><small>${this.dirty ? "Entwurf · noch nicht gespeichert" : "Stand der FRITZ!Box"}</small>${!this.template && !this.library ? btn("saveWeek", "Als Vorlage speichern", "outline", this.dirty || this.copy) : ""}${btn("reset", "Verwerfen", "outline", !this.dirty)}${btn("review", "Änderungen prüfen", "primary", !this.dirty || p.reduced > p.comfort || this.copy || seasonError)}</footer>`
     );
   }
   setPlug(data) {
@@ -1851,17 +1889,28 @@ class HeatWeek extends HTMLElement {
         : name,
     ]);
     this.shadowRoot.querySelector('[data-a="reload"]').disabled = this.busy;
-    this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
+    const locked = this.busy ? "disabled" : "";
+    const navLocked = this.canNavigate ? "" : locked;
+    this.wrap.innerHTML = `<fieldset ${locked}>
   <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
-  <div class="bar"><div class="tabs">${btn("plan", "Thermostate", ["plan", "regulator"].includes(this.tab) ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
+  </fieldset><div class="bar"><fieldset class="tabs" aria-label="Bereiche" ${navLocked}>${btn("plan", "Thermostate", ["plan", "regulator"].includes(this.tab) ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</fieldset>
   ${options.length && !this.library ? select("item", options, this.uid, plugTab ? "Steckdose" : plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
-  ${["plan", "regulator"].includes(this.tab) && this.uid && !this.library ? `<div class="regNav">${btn("weekView", "Wochenplan", this.tab === "plan" ? "primary" : "outline")}${btn("regulator", "Regler & Boost", this.tab === "regulator" ? "primary" : "outline")}</div>` : ""}
-  ${this.cached ? `<small class="hint" role="status">Stand ${esc(this.fetched)} · ${this.busy ? "Wird aktualisiert …" : "Zum Aktualisieren oben ↻ wählen"}</small>` : this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
+  ${["plan", "regulator"].includes(this.tab) && this.uid && !this.library ? `<fieldset class="regNav" aria-label="Thermostatansicht" ${navLocked}>${btn("weekView", "Wochenplan", this.tab === "plan" ? "primary" : "outline")}${btn("regulator", "Regler & Boost", this.tab === "regulator" ? "primary" : "outline")}</fieldset>` : ""}
+  ${this.cached ? `<small class="${this.busy ? "loading" : "hint"}" role="status">Stand ${esc(this.fetched)} · ${this.busy ? "Wird aktualisiert …" : "Zum Aktualisieren oben ↻ wählen"}</small>` : this.busy ? `<p class="loading" role="status">${this.submitting ? "Bitte warten …" : this.findingRouter ? "Suche FRITZ!Box …" : "Daten werden geladen …"}</p>` : ""}
+  <fieldset aria-busy="${!!this.busy}" ${locked}>
   ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
   ${!plan && !this.library && !this.draft && this.entry ? `<div class="row">${btn("newWeekly", "＋ Wochenvorlage", "soft")}${btn("newFixed", "＋ Festtemperatur", "soft")}</div>` : ""}
-  ${this.tab === "plan" && this.draft && !this.library ? btn("saveWeek", "Als Vorlage speichern", "outline", this.dirty || this.copy) : ""}
   ${this.library ? this.libraryForm() : this.regulator ? this.regulatorView() : this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
   </fieldset>${this.review ? this.dialog() : ""}`;
+    const picker = this.wrap.querySelector('[data-key="item"]');
+    if (picker) picker.disabled = !!this.busy;
+    for (const button of this.wrap.querySelectorAll(
+      ".tabs button, .regNav button",
+    ))
+      button.setAttribute(
+        "aria-pressed",
+        String(button.matches(".on, .primary")),
+      );
     const dialog = this.wrap.querySelector("dialog");
     if (dialog) {
       dialog.addEventListener("cancel", (e) => {

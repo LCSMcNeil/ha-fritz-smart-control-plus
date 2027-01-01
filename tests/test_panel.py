@@ -1,6 +1,7 @@
 """Synthetic box, isolated panel state, no live connections."""
 
 import asyncio
+import json
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -101,6 +102,42 @@ class Panel(unittest.IsolatedAsyncioTestCase):
                 }
             ],
         )
+
+    def test_panel_asset_matches_manifest(self):
+        root = panel.Path(panel.__file__).parent
+        version = json.loads((root / "manifest.json").read_text("utf-8"))["version"]
+        self.assertEqual(panel.URL, f"/fritz-smart-control-plus/{version}/panel.js")
+        self.assertIn(
+            f"<small>{version}</small>", (root / "panel.js").read_text("utf-8")
+        )
+
+    async def test_mismatched_target_consumes_ticket(self):
+        for field in ("uid", "name"):
+            review = await self.review()
+            payload = {
+                "entry": "entry",
+                "op": "commit",
+                "ticket": review["ticket"],
+                "confirm": True,
+            }
+            with self.assertRaises(api.Problem):
+                await panel.handle(self.hass, "a", {**payload, field: "another"})
+            with self.assertRaises(api.Problem):
+                await panel.handle(self.hass, "a", payload)
+        self.assertFalse(self.writes)
+
+    async def test_concurrent_confirmations_write_once(self):
+        review = await self.review()
+        results = await asyncio.gather(
+            *(
+                self.op("commit", ticket=review["ticket"], confirm=True)
+                for _ in range(2)
+            ),
+            return_exceptions=True,
+        )
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(sum(isinstance(r, api.Problem) for r in results), 1)
+        self.assertIn(plan(adaptive=True).fields(), results)
 
     async def test_guards(self):
         for confirm, ticket in [(False, True), (True, False)]:

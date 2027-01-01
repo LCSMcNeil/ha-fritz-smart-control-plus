@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.3 · Testversion für Home Assistant ab 2025.10**
+**0.9.4 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -8,7 +8,16 @@ Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-
 
 Die Ansicht **Smart Control+** unter `/fritz-heizplan` ist für Administratoren sichtbar. **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** bleibt als bisheriger Dialog erhalten. Es sind keine Dashboard-Ressourcen einzutragen.
 
-Beim Öffnen einer Liste lädt das Panel die erste Detailansicht in derselben FRITZ!Box-Sitzung. Bei einem schnellen Wechsel zurück zu Thermostaten, Fenstern oder Vorlagen verwendet es bis zu 15 Sekunden lang den angezeigten Stand. Ältere Ansichten bis zwei Minuten erscheinen während der Aktualisierung schreibgeschützt. Steckdosen und Firmware werden beim Öffnen immer neu abgefragt. **↻** erzwingt einen neuen Abruf. Vor dem Speichern oder Aktivieren prüft die Integration den Stand direkt in der Box.
+Du kannst während des Ladens zu einem anderen Bereich wechseln. Eine verspätete Antwort ändert die neue Ansicht nicht. Während das Panel eine Änderung prüft, speichert oder nach dem Speichern kontrolliert, bleibt die Navigation gesperrt.
+
+Beim Öffnen einer Liste lädt das Panel die erste Detailansicht in derselben FRITZ!Box-Sitzung. Beim schnellen Zurückwechseln zu Wochenplan, Fenstern oder Vorlagen verwendet es bis zu 15 Sekunden lang den angezeigten Stand. Ältere Ansichten bis zwei Minuten erscheinen während der Aktualisierung schreibgeschützt. Regler & Boost, Steckdosen und Firmware werden beim Öffnen immer neu abgefragt. **↻** erzwingt einen neuen Abruf. Vor dem Speichern oder Aktivieren prüft die Integration den Stand direkt in der Box.
+
+### Wochenplan auf dem Handy und am Rechner
+
+Auf dem Handy steht die Tagesauswahl über dem Editor. Am Rechner kannst du die Woche und die Zeiten des ausgewählten Tages nebeneinander sehen. **Als Vorlage speichern** findest du unter dem Editor. Alle abgebildeten Werte sind Beispieldaten.
+
+[<img src="docs/wochenplan-mobil.png" width="195" alt="Mobile Ansicht mit Temperaturwahl und Komfortzeiten">](docs/wochenplan-mobil.png)
+[<img src="docs/wochenplan-desktop.png" width="630" alt="Wochenplan und Tageseditor auf dem Desktop">](docs/wochenplan-desktop.png)
 
 1. Unter **Thermostate** einen Regler wählen. Orange Balken zeigen Komfortzeiten in der Ortszeit der Box. Alle Lücken sind Eco. Wähle einen Tag, um Zeiten in Viertelstunden einzustellen. Mit **24:00** endet ein Zeitfenster um Mitternacht.
 2. **Tag kopieren** ersetzt im Entwurf die Zeiten aller ausgewählten Tage. Eco, Komfort und der optionale adaptive Heizbeginn gelten für den ganzen Wochenplan.
@@ -180,4 +189,15 @@ Mit installiertem Home Assistant im Projektverzeichnis `python -m unittest disco
 
 ### Browserprüfung
 
-Mit Playwright und installierten Testbrowsern im Projektverzeichnis `python tests/panel_browser.py` und `WEBKIT=1 python tests/panel_browser.py` ausführen. Die fünf Fenstergrößen verwenden simulierte Antworten und benötigen keinen Zugang zu Home Assistant.
+Der GitHub-Workflow **Panel** testet Chromium und WebKit bei Pushes und Pull Requests. Er simuliert die Antworten von Home Assistant, einschließlich langsamer Abrufe, Verbindungsfehler und eines Benutzerwechsels während einer Vorschau. Die fünf Fenstergrößen reichen von 320 × 640 bis 1440 × 960 Pixel. Diese Prüfung ersetzt keinen Test in der iOS-App mit echter Hardware.
+
+Zum lokalen Nachstellen in einer eigenen Python-Umgebung unter Linux im Projektverzeichnis ausführen.
+
+```bash
+python -m pip install playwright==1.62.0
+python -m playwright install --with-deps chromium webkit
+python -u tests/panel_browser.py
+WEBKIT=1 python -u tests/panel_browser.py
+```
+
+Mit `PANEL_SHOTS=1` vor dem Chromium-Aufruf entstehen zusätzlich Bildschirmfotos unter `/tmp`. Die Beispiele oben stammen aus `week-390.png` und `week-1440.png`.

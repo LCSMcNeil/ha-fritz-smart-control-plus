@@ -1,4 +1,4 @@
-"""Run with Playwright and local Chromium. Purely synthetic HA connection."""
+"""Exercise the panel in Chromium or WebKit with a synthetic HA connection."""
 
 import os
 from pathlib import Path
@@ -41,7 +41,9 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
  case "browse":{
   browsed++;
-  if(window.pauseBrowse) await new Promise((resolve,reject)=>{window.failBrowse=reject;});
+  if(window.pauseBrowse) await new Promise((resolve,reject)=>{
+    window.finishBrowse=resolve;window.failBrowse=reject;
+  });
   const list=await panel.ha.callWS({op:{plan:"rooms",regulator:"rooms",windows:"rooms",plugs:"plugs",templates:"templates"}[m.tab]});
   const uid=m.uid in list?m.uid:Object.keys(list)[0];
   const item=await panel.ha.callWS({op:{plan:"read",regulator:"regulator_read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
@@ -98,7 +100,9 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "window_review":if(m.uid!=="a"||m.revision!=="test"||m.draft.mode!==summary(m.draft.selected).mode)throw Error();next=m.draft.selected;return {ticket:"contacts",before:summary(picked),after:summary(next)};
  case "window_commit":if(m.ticket!=="contacts"||m.confirm!==true||m.draft)throw Error();assigned++;picked=next;return statusOf(picked);
  case "read":return {...plan,adaptive:m.uid==="b"?null:false};
- case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
+ case "review":
+   if(window.pauseReview) await new Promise(resolve=>{window.finishReview=resolve});
+   next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
  case "templates":return {t:"Freier Tag",p:"Festtemperatur",u:"Unvollständig"};
  case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,editable:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"v1",limited:false,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:null,presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C",editable:{temperature:18},revision:"v2"}),rooms:["Beispiel A","<b>Text</b>"]};
@@ -136,6 +140,18 @@ def test(browser, width, height):
 
     page.locator("#edit").wait_for()
     assert page.locator('[data-a="plan"]').inner_text() == "Thermostate"
+    # Keep text out of the custom arrow on half-degree values and times.
+    assert page.locator(".prefs select, #edit .range select").evaluate_all(
+        """fields => fields.length === 6 && fields.every(s => {
+            const css = getComputedStyle(s);
+            return parseFloat(css.paddingRight) >= 24 && s.clientWidth >= 82;
+        })"""
+    )
+    if width < 600:
+        assert page.locator(".tabs").evaluate("e => e.offsetHeight <= 104")
+        assert page.locator(".tabs button").evaluate_all(
+            "bs => bs.every(b => b.offsetHeight >= 44)"
+        )
     assert page.evaluate("browsed") == 1
     check()
     if os.getenv("PANEL_SHOTS"):
@@ -224,7 +240,11 @@ def test(browser, width, height):
     assert "05:30" in page.locator('[data-a="day-2"]').inner_text()
     page.locator('[data-key="adaptive"]').check()
     page.locator('[data-key="comfort"]').select_option("22")
+    page.evaluate("window.pauseReview=true")
     click("review")
+    assert page.locator('[data-a="firmware"]').is_disabled()
+    assert page.locator('[data-a="reload"]').is_disabled()
+    page.evaluate("window.pauseReview=false; window.finishReview()")
     assert "Donnerstag" in page.locator("dialog").inner_text()
     click("cancel")
     check()
@@ -563,6 +583,37 @@ def test(browser, width, height):
     assert page.locator(".day").count() == 7
     assert "Wird aktualisiert" in page.locator("main").inner_text()
     assert page.locator('[data-a="day-1"]').is_disabled()
+    assert page.locator('[data-key="item"]').is_disabled()
+    assert page.locator('[data-a="firmware"]').is_enabled()
+    click("firmware")
+    page.evaluate("window.finishBrowse()")
+    page.wait_for_function("!panel.busy")
+    assert page.locator('.tabs [aria-pressed="true"]').inner_text() == "Firmware"
+    assert page.locator(".day").count() == 0
+    click("plan")
+    click("firmware")
+    page.evaluate("window.failBrowse(new Error('late'))")
+    assert page.locator('[role="alert"]').count() == 0
+    assert page.locator(".inventory").count() == 1
+    click("plan")
+    page.evaluate("window.failBrowse(new Error('offline'))")
+    # A new read after the failed refresh must work without the old cache.
+    page.locator('[role="alert"]').wait_for()
+    assert page.evaluate("panel.cache.size") == 0
+    page.evaluate("window.pauseBrowse=false")
+    click("reload")
+    assert page.locator(".day").count() == 7
+    # Switch users with an old preview in flight. Its ticket must stay hidden.
+    page.evaluate("window.pauseReview=true")
+    page.locator('[data-key="comfort"]').select_option("22")
+    click("review")
+    page.evaluate("""() => {
+        window.pauseBrowse=true;
+        panel.hass={...panel.ha, user:{id:"other"}};
+        window.finishReview();
+    }""")
+    assert page.locator("dialog").count() == 0
+    assert page.locator('[data-a="reload"]').is_disabled()
     page.evaluate("window.failBrowse(new Error('offline'))")
     page.locator('[role="alert"]').wait_for()
     assert page.locator(".day").count() == 0

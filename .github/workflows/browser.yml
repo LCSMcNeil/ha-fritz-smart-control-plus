@@ -1,0 +1,26 @@
+name: Panel
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: Panel · ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Bedienung mit simulierten Geräten prüfen
+        env:
+          WEBKIT: ${{ matrix.engine == 'webkit' && '1' || '' }}
+        run: python -u tests/panel_browser.py

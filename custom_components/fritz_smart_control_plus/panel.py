@@ -26,7 +26,7 @@ from . import (
 )
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.3/panel.js"
+URL = "/fritz-smart-control-plus/0.9.4/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -449,6 +449,8 @@ async def handle(hass, user, msg):
             if (
                 op != operation
                 or msg.get("ticket") != token
+                or msg.get("uid", uid) != uid
+                or msg.get("name", name) != name
                 or monotonic() >= expires
                 or lock is not origin
                 or entry.modified_at != version
