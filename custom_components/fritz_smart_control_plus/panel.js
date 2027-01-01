@@ -261,7 +261,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.8.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.8.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -437,10 +437,13 @@ class HeatWeek extends HTMLElement {
         else Object.assign(this.autoDraft, { enabled: true, type: v });
         this.render(k);
       } else {
-        this.autoDraft[field] =
-          field === "powerThreshold"
+        // Keep invalid input across renders. Only convert a validated value
+        // to the integer unit required by the API.
+        this.autoDraft[field] = el.validity.valid
+          ? field === "powerThreshold"
             ? Math.round(el.valueAsNumber * 100)
-            : el.valueAsNumber;
+            : el.valueAsNumber
+          : el.value;
       }
       return;
     }
@@ -922,8 +925,8 @@ class HeatWeek extends HTMLElement {
       ${
         rule.enabled
           ? `<div class="event">
-        <label>Grenze in Watt<input data-key="auto-powerThreshold" type="number" inputmode="decimal" min="0.1" max="3680" step="0.01" value="${rule.powerThreshold / 100}" required></label>
-        <label>Dauer in Sekunden<input data-key="auto-duration" type="number" inputmode="numeric" min="20" step="10" value="${rule.duration}" required></label></div>
+        <label>Grenze in Watt<input data-key="auto-powerThreshold" type="number" inputmode="decimal" min="0.1" max="3680" step="0.01" value="${typeof rule.powerThreshold === "number" ? rule.powerThreshold / 100 : esc(rule.powerThreshold ?? "")}" required></label>
+        <label>Dauer in Sekunden<input data-key="auto-duration" type="number" inputmode="numeric" min="20" step="10" value="${esc(rule.duration ?? "")}" required></label></div>
         <small>Mindestens 20 Sekunden, danach in 10-Sekunden-Schritten. Beachte die zulässige Last deiner Steckdose. Die Regel ersetzt keine elektrische Schutzeinrichtung.</small>`
           : ""
       }

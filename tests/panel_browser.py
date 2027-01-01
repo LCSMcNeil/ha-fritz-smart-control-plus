@@ -278,7 +278,13 @@ def test(browser, width, height):
     assert page.evaluate("plugWrites") == 3
     click("editAuto")
     assert page.locator('[data-a="switchPlug"]').is_disabled()
+    threshold = page.locator('[data-key="auto-powerThreshold"]')
+    threshold.fill("35.267")
+    threshold.blur()
     page.locator('[data-key="auto-type"]').select_option("overload")
+    assert threshold.input_value() == "35.267"
+    click("reviewAuto")
+    assert not page.locator("dialog").count()
     page.locator('[data-key="auto-powerThreshold"]').fill("35.26")
     page.locator('[data-key="auto-duration"]').fill("25")
     click("reviewAuto")
@@ -317,6 +323,37 @@ def test(browser, width, height):
         assert page.locator('[data-a="switchPlug"]').is_enabled()
         check()
     assert page.evaluate("plugWrites") == 6
+    page.evaluate("""() => {
+        outlet.automatic = {enabled:false};
+        outlet.autoConfig.value = {enabled:false,type:"standby"};
+    }""")
+    click("refreshPlug")
+    click("editAuto")
+    page.locator('[data-key="auto-type"]').select_option("standby")
+    duration = page.locator('[data-key="auto-duration"]')
+    assert threshold.input_value() == duration.input_value() == ""
+    click("reviewAuto")
+    assert not page.locator("dialog").count()
+    threshold.fill("2.55")
+    click("reviewAuto")
+    assert not page.locator("dialog").count()
+    duration.fill("30")
+    click("reviewAuto")
+    assert "Standby unter 2,55 W für 30 s" in page.locator("dialog").inner_text()
+    click("cancel")
+    click("discardAuto")
+    assert page.evaluate("plugWrites") == 6
+    page.evaluate("""() => {
+        outlet.timerInfo = {status:"additional",mode:"disabled",fields:["astronomic"]};
+        outlet.automatic = {enabled:false};
+        outlet.autoConfig = null;
+    }""")
+    click("refreshPlug")
+    assert "Sonnenaufgang" in page.locator(".plugs").inner_text()
+    assert page.locator('[data-a="editAuto"]').count() == 0
+    assert page.locator('[data-key="timerMode"]').count() == 0
+    assert page.locator('[data-a="switchPlug"]').is_enabled()
+    check()
     page.locator('[data-key="item"]').select_option("two")
     assert page.locator('[data-a="switchPlug"]').count() == 0
     assert page.locator('[data-key="timerMode"]').count() == 0

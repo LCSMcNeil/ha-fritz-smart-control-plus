@@ -534,6 +534,134 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertEqual(len(self.writes), 2)
 
+    async def test_disabled_solar_location_is_read_only_metadata(self):
+        solar = self.unit["timer"]["astronomic"]
+        solar["location"] = {"latitude": 12.345, "longitude": -2.222}
+        report = await self.op("plug_read")
+        self.assertEqual(report["timer"], {"timerMode": "disabled"})
+        self.assertNotIn("12.345", str(report))
+        target = {
+            "timerMode": "countdown",
+            "countdown": {"mode": "turnOff", "time": 30},
+        }
+        review = await self.review(timer=target)
+        with patch.dict(solar["location"], latitude=13), self.assertRaises(api.Problem):
+            await self.commit(review)
+        self.assertFalse(self.writes)
+        with self.assertRaises(api.Problem):
+            await self.review(timer=dict(target, astronomic=solar))
+        # A box dropping the stored location is not a verified save.
+        with self.assertRaisesRegex(api.Problem, "verification"):
+            await self.commit(await self.review(timer=target))
+        self.assertEqual(self.writes, [{"timer": target}])
+
+    async def test_solar_unknown_active_or_malformed_stays_locked(self):
+        solar = self.unit["timer"]["astronomic"]
+        solar["location"] = {}
+        self.assertIsNotNone((await self.op("plug_read"))["timer"])
+        for change in (
+            {"location": {"latitude": True, "longitude": 1}},
+            {"location": {"latitude": 1, "longitude": 181}},
+            {"location": {"private": "PRIVATE"}},
+            {"sunrise": {"enabled": 0}},
+            {"sunset": {"enabled": True}},
+            {"sunrise": {"enabled": False, "turnOn": {}}},
+            {"extra": 0},
+        ):
+            with patch.dict(solar, change):
+                result = await self.op("plug_read")
+                self.assertIsNone(result["timer"])
+                self.assertNotIn("PRIVATE", str(result))
+        self.assertFalse(self.writes)
+
+    async def test_solar_location_retained_by_box(self):
+        solar = deepcopy(plugs.EMPTY["astronomic"])
+        solar["location"] = {"latitude": 1.2345, "longitude": -2.222}
+        self.unit["timer"]["astronomic"] = solar
+        target = {"timerMode": "rhythmic", "rhythmic": {"onTime": 10, "offTime": 2}}
+
+        def retain(path, body=None):
+            if body is None:
+                return self.box(path)
+            self.writes.append(deepcopy(body))
+            self.unit["timer"] = dict(body["timer"], astronomic=solar)
+
+        with patch.object(api, "session", return_value=nullcontext(retain)):
+            after = await self.commit(await self.review(timer=target))
+        self.assertEqual(after["timer"], target)
+        self.assertEqual(self.writes, [{"timer": target}])
+        self.unit["timer"]["astronomic"]["unknown"] = True
+        blocked = await self.op("plug_read")
+        self.assertIsNone(blocked["timer"])
+        self.assertEqual(blocked["diagnosis"]["astronomic"]["location"], "present")
+        self.assertNotIn("1.2345", str(blocked))
+
+    async def test_off_rule_without_threshold_requires_explicit_activation(self):
+        off = {
+            "enabled": False,
+            "type": "standby",
+            "availableTypes": ["standby", "overload"],
+        }
+        self.relay.update(autoTurnOff=off, standbyAutoTurnOff={"enabled": False})
+        desired = {
+            "enabled": True,
+            "type": "standby",
+            "duration": 40,
+            "powerThreshold": 210,
+        }
+        for invalid in (
+            {"enabled": True, "type": "standby"},
+            dict(desired, enabled=False),
+            dict(desired, duration=None),
+        ):
+            with self.assertRaises(api.Problem):
+                await self.review(autoRule=invalid)
+        for change in (
+            {"duration": 20},
+            {"duration": None, "powerThreshold": None},
+            {"enabled": True},
+            {"enabled": 0},
+            {"type": "other"},
+            {"new": False},
+        ):
+            with patch.dict(off, change):
+                self.assertIsNone((await self.op("plug_read"))["autoConfig"])
+        with patch.dict(self.relay["standbyAutoTurnOff"], enabled=True):
+            self.assertIsNone((await self.op("plug_read"))["autoConfig"])
+        review = await self.review(autoRule=desired)
+        self.assertEqual(
+            review["before"]["autoRule"], {"enabled": False, "type": "standby"}
+        )
+        self.assertFalse(self.writes)
+
+        def compact(path, body=None):
+            if body is None:
+                return self.box(path)
+            self.writes.append(deepcopy(body))
+            rule = body["interfaces"]["onOffInterface"]["autoTurnOff"]
+            if rule["enabled"]:
+                self.relay["autoTurnOff"] = dict(off, **rule)
+                self.relay["standbyAutoTurnOff"] = {
+                    k: v for k, v in rule.items() if k != "type"
+                }
+            else:
+                self.relay.update(
+                    autoTurnOff=off, standbyAutoTurnOff={"enabled": False}
+                )
+
+        with patch.object(api, "session", return_value=nullcontext(compact)):
+            self.assertEqual(
+                (await self.commit(review))["autoConfig"]["value"], desired
+            )
+            disabled = await self.review(autoRule=dict(desired, enabled=False))
+            self.assertEqual(
+                (await self.commit(disabled))["automatic"], {"enabled": False}
+            )
+        self.assertEqual(len(self.writes), 2)
+        self.assertEqual(
+            self.writes[0], {"interfaces": {"onOffInterface": {"autoTurnOff": desired}}}
+        )
+
     def modern(self):
         value = self.relay.pop("standbyAutoTurnOff")
         self.relay["autoTurnOff"] = dict(

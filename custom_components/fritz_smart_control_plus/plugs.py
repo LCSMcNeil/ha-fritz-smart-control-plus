@@ -31,6 +31,8 @@ def rule_diagnosis(timer_data, relay, status):
         for key, value in obj.items():
             if key not in allowed:
                 result["other"] = True
+            elif key == "location":
+                result[key] = "present" if isinstance(value, dict) else "invalid"
             elif key in ("sunrise", "sunset"):
                 result[key] = fields(value, {"enabled", "turnOn", "turnOff"})
             elif key in ("turnOn", "turnOff"):
@@ -54,7 +56,9 @@ def rule_diagnosis(timer_data, relay, status):
 
     report = {}
     if isinstance(timer_data, dict) and "astronomic" in timer_data:
-        report["astronomic"] = fields(timer_data["astronomic"], {"sunrise", "sunset"})
+        report["astronomic"] = fields(
+            timer_data["astronomic"], {"sunrise", "sunset", "location"}
+        )
     for label, source in (("unit", relay), ("overview", status)):
         report[label] = {
             key: fields(
@@ -115,6 +119,31 @@ def require(ok):
         raise api.Problem("invalid")
 
 
+def inactive_solar(value):
+    """The box can retain a location with both solar events disabled."""
+    if not isinstance(value, dict) or set(value) != {"sunrise", "sunset", "location"}:
+        return False
+    for event in ("sunrise", "sunset"):
+        row = value[event]
+        if (
+            not isinstance(row, dict)
+            or set(row) != {"enabled"}
+            or row["enabled"] is not False
+        ):
+            return False
+    location = value["location"]
+    return isinstance(location, dict) and (
+        not location
+        or (
+            set(location) == {"latitude", "longitude"}
+            and all(
+                type(location[key]) in (int, float) and -bound <= location[key] <= bound
+                for key, bound in (("latitude", 90), ("longitude", 180))
+            )
+        )
+    )
+
+
 def timer(data, *, reading=False):
     """Accept only pure switching schedules. Preserve other modes in the box."""
     require(isinstance(data, dict))
@@ -125,6 +154,8 @@ def timer(data, *, reading=False):
         if key == "timerMode" or (mode != "disabled" and key == mode):
             continue
         require(reading and key in EMPTY)
+        if key == "astronomic" and inactive_solar(value):
+            continue
         if key != "weekly" and value == {}:
             continue
         # Reject numeric 0 instead of False, even in nested disabled fields.
@@ -257,25 +288,38 @@ def auto_config(relay):
         "duration": raw.get("duration"),
         "powerThreshold": raw.get("powerThreshold"),
     }
-    if not valid_auto(value, modes):
+    # Some devices omit both limits when off. Accept this only on reads.
+    # A new rule still has to supply both validated integer values.
+    if (
+        modern
+        and set(raw) == {"enabled", "type", "availableTypes"}
+        and raw["enabled"] is False
+        and raw["type"] in modes
+    ):
+        value = {"enabled": False, "type": raw["type"]}
+    elif not valid_auto(value, modes):
         return None
     if modern and "standbyAutoTurnOff" in relay:
         legacy = relay["standbyAutoTurnOff"]
-        if not isinstance(legacy, dict) or set(legacy) != {
-            "enabled",
-            "powerThreshold",
-            "duration",
-        }:
+        if not isinstance(legacy, dict):
             return None
         if legacy.get("enabled") is not (
             value["enabled"] and value["type"] == "standby"
         ):
             return None
-        if value["type"] == "standby" and any(
-            type(legacy[k]) is not int or legacy[k] != value[k]
-            for k in ("duration", "powerThreshold")
-        ):
-            return None
+        if set(legacy) == {"enabled"}:
+            if legacy["enabled"] is not False:
+                return None
+        else:
+            if (
+                not valid_auto({**legacy, "type": "standby"}, ["standby"])
+                or "type" in legacy
+            ):
+                return None
+            if value["type"] == "standby" and any(
+                legacy[k] != value.get(k) for k in ("duration", "powerThreshold")
+            ):
+                return None
     return {"field": field, "modes": modes, "value": value}
 
 
@@ -375,6 +419,8 @@ def read(call, uid, name):
         for k, v in relay.items()
         if k not in (*LOCK_FIELDS.values(), "isLockedDeviceApi", "isLockedDeviceLocal")
     }
+    raw_timer = unit.get("timer")
+    solar = raw_timer.get("astronomic") if isinstance(raw_timer, dict) else None
     return {
         "reason": reason,
         "active": active,
@@ -418,7 +464,15 @@ def read(call, uid, name):
             ]
         ),
         "timerGuard": windows.revision(
-            [uid, name, locks, {k: v for k, v in relay.items() if k != "active"}]
+            [
+                uid,
+                name,
+                locks,
+                {k: v for k, v in relay.items() if k != "active"},
+                solar["location"]
+                if inactive_solar(solar) and solar["location"]
+                else None,
+            ]
         ),
         "measurements": {
             k: scale(meter.get(k))
@@ -508,9 +562,20 @@ def save(cfg, uid, name, old, new):
             if after["reason"]:
                 raise api.Problem("verification")
             if "autoRule" in change:
-                if after["autoGuard"] != before["autoGuard"] or after[
-                    "autoConfig"
-                ] != dict(before["autoConfig"], value=change["autoRule"]):
+                requested = change["autoRule"]
+                expected = dict(before["autoConfig"], value=requested)
+                accepted = [expected]
+                if requested["enabled"] is False:
+                    accepted.append(
+                        dict(
+                            expected,
+                            value={"enabled": False, "type": requested["type"]},
+                        )
+                    )
+                if (
+                    after["autoGuard"] != before["autoGuard"]
+                    or after["autoConfig"] not in accepted
+                ):
                     raise api.Problem("verification")
             elif (
                 after["timer"] != change["timer"]

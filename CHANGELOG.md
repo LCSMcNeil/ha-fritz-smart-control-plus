@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.8.2 · Prüfversion
+
+- Bei ausgeschalteter Abschaltautomatik dürfen Wattgrenze und Dauer in der Geräteantwort fehlen. Zum Aktivieren müssen beide Werte eingegeben und bestätigt werden. Ungültige Eingaben bleiben beim Wechsel der Regel gesperrt.
+- Der Timer-Editor erkennt deaktivierte Sonnenzeiten mit gespeicherten Standortdaten. Geänderte Ortsangaben verhindern die Bestätigung. Koordinaten werden weder im Panel ausgegeben noch in den Schaltbefehl übernommen.
+- Aktive Sonnenzeiten, unbekannte Felder und widersprüchliche Abschaltregeln bleiben geschützt.
+
 ## 0.8.1 · Prüfversion
 
 - Die Steckdosenansicht erklärt, wenn die Box zusätzliche Sonnenzeiten meldet. Bei gesperrten Regeln liefert die Admin-Abfrage eine begrenzte Diagnose der bekannten Zeit- und Abschaltfelder. Sie ändert keine Einstellungen.
