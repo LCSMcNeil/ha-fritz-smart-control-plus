@@ -109,6 +109,86 @@ def sensors(offset, rows, uid):
     return choices, value
 
 
+def format_info(value, key="", depth=0):
+    if depth > 4:
+        return "nested"
+    if isinstance(value, dict):
+        allowed = {
+            "enabled",
+            "startTime",
+            "endTime",
+            "temperature",
+            "periods",
+            "deleteAfterEndActive",
+            "mode",
+            "celsius",
+            "sensorMode",
+            "internalOffset",
+            "externalSensorUid",
+            "externalAvailableSensors",
+            "active",
+            "isActive",
+            "id",
+            "index",
+            "offset",
+            "valid",
+            "year",
+        }
+        return {
+            k: format_info(v, k, depth + 1) for k, v in value.items() if k in allowed
+        } | {"extra": len(set(value) - allowed)}
+    if isinstance(value, list):
+        if key == "externalAvailableSensors":
+            return len(value)
+        return [format_info(v, key, depth + 1) for v in value[:5]]
+    if key in ("mode", "sensorMode") and value in (
+        "temperature",
+        "external",
+        "internal",
+        "off",
+        "on",
+        "unknown",
+    ):
+        return value
+    if isinstance(value, bool) or value is None:
+        return value
+    if type(value) in (float, int):
+        if key in ("internalOffset", "celsius") and -10 <= value <= 40:
+            return value
+        if key in ("startTime", "endTime"):
+            return [
+                type(value).__name__,
+                value == 0,
+                0 <= value < YEAR,
+                value % DAY == 0,
+                value % 60 == 0,
+            ]
+    return type(value).__name__
+
+
+def analyse(h, rows, uid):
+    info = {
+        k: format_info(h.get(k))
+        for k in ("summerPeriod", "holidayPeriods", "temperatureOffset")
+    }
+    off = h.get("temperatureOffset")
+    if isinstance(off, dict):
+        keys = off.get("externalAvailableSensors", [])
+        if windows.ids(keys):
+            info["self"] = uid in keys
+            info["selected"] = off.get("externalSensorUid") in keys
+            matched = [r for r in rows if r.get("UID") in keys]
+            info["counts"] = [
+                len(matched),
+                len({r.get("UID") for r in matched}),
+                len({windows.normalized(r.get("name")) for r in matched}),
+                sum(not windows.normalized(r.get("name")) for r in matched),
+                sum(r.get("isConnected") is not True for r in matched),
+                sum(r.get("isGroupUnit") is not False for r in matched),
+            ]
+    return info
+
+
 @dataclass
 class Snapshot:
     uid: str
@@ -117,6 +197,7 @@ class Snapshot:
     choices: list
     current: dict
     reason: str
+    format: dict
 
     @property
     def ready(self):
@@ -134,6 +215,7 @@ class Snapshot:
             "reason": self.reason,
             "choices": [n for _, n in self.choices],
             "current": self.current,
+            "format": self.format,
         }
 
 
@@ -220,7 +302,7 @@ def read(call, uid, name):
         "holiday": holiday,
         "boost": {"enabled": boost.get("enabled"), "endTime": boost.get("endTime")},
     }
-    return Snapshot(uid, name, guard, choices, current, reason)
+    return Snapshot(uid, name, guard, choices, current, reason, analyse(h, rows, uid))
 
 
 def inspect(cfg, uid, name):
