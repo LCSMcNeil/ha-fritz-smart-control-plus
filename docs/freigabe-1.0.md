@@ -1,6 +1,6 @@
 # Vorbereitung der Version 1.0
 
-Stand: 0.9.6 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+Stand: 0.9.7 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
 
 ## Projekt und Validierung
 
@@ -42,12 +42,14 @@ Die folgenden Prüfungen fanden mit echten Geräten an einer FRITZ!Box 6660 Cabl
 
 Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibtests und reale Vorschauen vor. Eine erfolgreich erzeugte Vorschau ersetzt keine bestätigte Änderung. Beim Heizplan wurde die gespeicherte Konfiguration geprüft; eine physische Ventilbewegung war nicht Gegenstand dieses Tests.
 
-### Gespeicherte Tageszeiten bei deaktiviertem Timer
+### Gespeicherte Tages- und Wochenzeiten
 
 - Bei der FRITZ!Smart Energy 200 mit Firmware 04.32 blieb nach dem Abschalten ein Feld `daily` im Modus `disabled` erhalten. Version 0.9.4 sperrte daraufhin die Timerbearbeitung.
 - [x] 0.9.5 prüft gespeicherte Tageszeiten im deaktivierten Modus mit denselben Regeln wie aktive Tageszeiten. Tests decken das Abschalten, erneute Bearbeiten, zwischenzeitliche Änderungen und ungültige Kombinationen ab.
 - [x] Mit 0.9.5 an der FRITZ!Smart Energy 200 (04.32) die Tageszeiten gespeichert, den Timer deaktiviert und die erneute Bearbeitbarkeit geprüft. Der Ausgangszustand einschließlich Revision wurde wiederhergestellt.
 - [x] Nachkontrolle mit 0.9.5 über das Panel-Protokoll. Die deaktivierte Zeitschaltung ist lesbar und bearbeitbar. Der Vergleich der Testvorlage mit dem FRITZ!Smart Thermo 302 zeigt keine Abweichung bei den sieben Wochentagen und beim Sommerbetrieb.
+- [x] 0.9.6 auf einer FRITZ!Smart Energy 200 (04.32) nachgestellt. Beim Wechsel zum Wochenplan meldete die Box zusätzlich Tageszeiten. Nach dem manuellen Abschalten meldete sie weiterhin Wochenzeiten. Die vorherige Version konnte beide Antworten nicht bestätigen. Das Relais blieb eingeschaltet.
+- [ ] 0.9.7 an echter Hardware prüfen. Zuerst bei ausgeschalteter Zeitschaltung die gespeicherten Zeiten einlesen und eine Vorschau ohne Speichern prüfen. Anschließend in einem gesonderten Test den Wochenplan speichern, deaktivieren und den Stand der Box kontrollieren.
 - [ ] Weitere Wechsel zwischen den Timermodi an einer geeigneten Testlast prüfen. Die automatisierten Tests für 0.9.6 simulieren alle 20 gerichteten Wechsel und fünf unveränderte Eingaben. Sie können nicht nachweisen, welche inaktiven Felder die jeweilige Firmware beibehält.
 
 ## Freigabe und Katalog

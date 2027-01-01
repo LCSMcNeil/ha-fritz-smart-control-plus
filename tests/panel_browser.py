@@ -526,6 +526,14 @@ def test(browser, width, height):
     click("discardAuto")
     assert page.evaluate("plugWrites") == 6
     page.evaluate("""() => {
+        outlet.timerInfo = {status:"additional",mode:"disabled",fields:["weekly"]};
+    }""")
+    click("refreshPlug")
+    assert "Zeitschaltung ist aus" in page.locator(".plugs").inner_text()
+    assert page.locator('[data-key="timerMode"]').count() == 0
+    assert page.locator('[data-a="switchPlug"]').is_enabled()
+    check()
+    page.evaluate("""() => {
         outlet.timerInfo = {status:"additional",mode:"disabled",fields:["astronomic"]};
         outlet.automatic = {enabled:false};
         outlet.autoConfig = null;

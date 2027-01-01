@@ -177,6 +177,8 @@ const describePlug = ({ active, timer, timerInfo, autoRule }) => {
     return timerInfo.mode === "disabled"
       ? "Die Zeitschaltung ist aus. Die Box meldet zusätzliche Einstellungen für Sonnenaufgang oder Sonnenuntergang."
       : "Die Box meldet zusätzliche Einstellungen für Sonnenaufgang oder Sonnenuntergang.";
+  if (!timer && timerInfo?.mode === "disabled")
+    return "Die Zeitschaltung ist aus. Bitte die gespeicherten Einstellungen in der FRITZ!Box prüfen.";
   if (!timer) return timerNotes[timerInfo?.status] || "In der FRITZ!Box prüfen";
   if (timer.timerMode === "disabled") return "Keine Zeitschaltung";
   if (timer.timerMode === "weekly")
@@ -335,7 +337,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.6</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.7</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");

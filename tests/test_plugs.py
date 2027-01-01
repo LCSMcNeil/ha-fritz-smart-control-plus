@@ -109,6 +109,8 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         if "timer" in body:
             previous = self.unit["timer"]
             self.unit["timer"] = deepcopy(body["timer"])
+            if self.effect == "retain_plans":
+                self.unit["timer"] = {**previous, **self.unit["timer"]}
             if self.effect == "retain_daily":
                 self.unit["timer"]["daily"] = previous["daily"]
         else:
@@ -569,6 +571,72 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
                     result = await self.commit(preview)
                     self.assertEqual(result["timer"], target)
                     self.assertEqual(self.writes, [{"timer": target}])
+
+    async def test_retained_plans_round_trip(self):
+        daily = {"turnOn": {"time": 480}, "turnOff": {"time": 1200}}
+        weekly = [{"time": 6240, "onOff": True}, {"time": 10020, "onOff": False}]
+        disabled = {"timerMode": "disabled"}
+        self.unit["timer"]["daily"] = deepcopy(daily)
+        self.unit["timer"]["astronomic"]["location"] = {"latitude": 1, "longitude": 2}
+        self.effect = "retain_plans"
+        previous = disabled
+        week = {"timerMode": "weekly", "weekly": weekly}
+        day = {"timerMode": "daily", "daily": daily}
+        for desired in (week, disabled, day, week, day, disabled):
+            self.writes.clear()
+            review = await self.review(timer=desired)
+            self.assertEqual(review["before"], {"timer": previous})
+            self.assertEqual(review["after"], {"timer": desired})
+            self.assertFalse(self.writes)
+            saved = await self.commit(review)
+            self.assertEqual(self.writes, [{"timer": desired}])
+            self.assertEqual(self.unit["timer"]["daily"], daily)
+            self.assertEqual(self.unit["timer"]["weekly"], weekly)
+            self.assertEqual(saved["timer"], desired)
+            self.assertIsNone(saved["timerInfo"])
+            self.assertEqual((await self.op("plug_read"))["timer"], desired)
+            previous = desired
+
+    async def test_retained_weekly_is_read_only_and_revision_bound(self):
+        events = [{"time": 15, "onOff": False}, {"time": 10079, "onOff": True}]
+        self.unit["timer"]["weekly"] = events
+        target = {
+            "timerMode": "daily",
+            "daily": {"turnOn": {"time": 480}, "turnOff": {"time": 1200}},
+        }
+        with self.assertRaises(api.Problem):
+            await self.review(timer=dict(target, weekly=events))
+        review = await self.review(timer=target)
+        events[0]["time"] = 16
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.commit(review)
+        self.assertFalse(self.writes)
+
+    async def test_retained_weekly_rejects_malformed_or_conflicting_fields(self):
+        a = {"time": 12, "onOff": True}
+        b = {"time": 34, "onOff": False}
+        for events in (
+            None, {}, [a], [a, a], [a, dict(b, onOff=True)], [a, dict(b, onOff=0)],
+            [a, dict(b, time=True)], [a, dict(b, time=10080)], [a, dict(b, level=5)],
+        ):
+            with self.subTest(events=events):
+                self.unit["timer"]["weekly"] = events
+                report = await self.op("plug_read")
+                self.assertIsNone(report["timer"])
+                self.assertEqual(report["timerInfo"]["fields"], ["weekly"])
+        self.unit["timer"].update(timerMode="weekly", weekly=[a, b])
+        for key, value in (
+            ("daily", {"turnOn": {"time": 3}}),
+            ("countdown", {"time": 5, "mode": "turnOff"}),
+            ("private", "SECRET"),
+        ):
+            with patch.dict(self.unit["timer"], {key: value}):
+                report = await self.op("plug_read")
+                self.assertIsNone(report["timer"])
+                self.assertNotIn("SECRET", str(report))
+                with self.assertRaises(api.Problem):
+                    await self.review(timer={"timerMode": "disabled"})
+        self.assertFalse(self.writes)
 
     async def test_retained_daily_after_disabling(self):
         daily = {"turnOn": {"time": 0}, "turnOff": {"time": 1439}}

@@ -157,6 +157,25 @@ def daily_schedule(daily):
     return {k: dict(v) for k, v in daily.items()}
 
 
+def weekly_schedule(events):
+    require(isinstance(events, list) and 2 <= len(events) <= 10080)
+    for event in events:
+        require(isinstance(event, dict) and set(event) == {"time", "onOff"})
+        require(
+            type(event["time"]) is int
+            and 0 <= event["time"] < 10080
+            and type(event["onOff"]) is bool
+        )
+    ordered = sorted(events, key=lambda e: e["time"])
+    for i, event in enumerate(ordered):
+        previous = ordered[i - 1]
+        require(
+            event["time"] != previous["time"]
+            and event["onOff"] != previous["onOff"]
+        )
+    return [dict(e) for e in ordered]
+
+
 def check_inactive(mode, key, value):
     """Validate metadata on reads only. The revision still covers the raw timer."""
     require(key in EMPTY)
@@ -164,8 +183,13 @@ def check_inactive(mode, key, value):
         return
     if key != "weekly" and value == {}:
         return
-    if mode == "disabled" and key == "daily":
+    # FRITZ!OS can retain both sets of times when switching or disabling
+    # schedules. Only accept complete, independently valid inactive plans.
+    if mode in ("disabled", "weekly") and key == "daily":
         daily_schedule(value)
+        return
+    if mode in ("disabled", "daily") and key == "weekly" and value != []:
+        weekly_schedule(value)
         return
     # Reject numeric 0 instead of False, even in nested disabled fields.
     require(json.dumps(value, sort_keys=True) == json.dumps(EMPTY[key], sort_keys=True))
@@ -199,23 +223,7 @@ def timer(data, *, reading=False):
         )
         result[mode] = dict(c)
     if mode == "weekly":
-        events = data.get(mode)
-        require(isinstance(events, list) and 2 <= len(events) <= 10080)
-        for event in events:
-            require(isinstance(event, dict) and set(event) == {"time", "onOff"})
-            require(
-                type(event["time"]) is int
-                and 0 <= event["time"] < 10080
-                and type(event["onOff"]) is bool
-            )
-        ordered = sorted(events, key=lambda e: e["time"])
-        for i, event in enumerate(ordered):
-            previous = ordered[i - 1]
-            require(
-                event["time"] != previous["time"]
-                and event["onOff"] != previous["onOff"]
-            )
-        result[mode] = [dict(e) for e in ordered]
+        result[mode] = weekly_schedule(data.get(mode))
     return result
 
 

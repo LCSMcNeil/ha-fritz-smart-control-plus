@@ -1,5 +1,10 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.7 · Prüfversion
+
+- Bei deaktivierter Zeitschaltung und beim Wechsel zwischen Tages- und Wochenplan darf die Box gültige Zeiten beider Pläne behalten. Die Integration prüft beide und übermittelt nur den gewählten Modus mit seinen aktiven Zeiten.
+- Ändert sich ein gespeicherter Plan nach der Vorschau, verfällt die Bestätigung. Fehlerhafte oder unbekannte Zusatzdaten sperren die Bearbeitung weiterhin. Auch dann zeigt das Panel an, wenn die Box die Zeitschaltung als ausgeschaltet meldet.
+
 ## 0.9.6 · Prüfversion
 
 - Der Steckdosen-Editor zeigt vor der Vorschau an, welche Schaltzeiten doppelt belegt sind oder zweimal hintereinander ein- oder ausschalten. Die Prüfung umfasst den Wechsel von Sonntag auf Montag.
