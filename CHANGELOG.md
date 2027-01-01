@@ -1,5 +1,10 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.2.1 · Prüfversion
+
+- **Sommerbetrieb und Urlaub** bleiben bei einer leeren Urlaubsliste lesbar und bearbeitbar, wenn die Box den Temperaturmodus `unknown` meldet und kein Urlaub aktiv ist. Für den ersten Urlaub muss eine gültige Temperatur vorliegen. Die Prüfung vor dem Speichern berücksichtigt weiterhin die unveränderten Originaldaten.
+- **Temperatursensor** zeigt an, wenn die Box einen externen Sensor verwendet, der in ihrer Auswahlliste fehlt. Bei eindeutiger Zuordnung in der Geräteübersicht erscheint sein Name. Die Sensorwahl bleibt in diesem Fall gesperrt.
+
 ## 0.9.2 · Prüfversion
 
 - **Thermostate → Regler & Boost** ergänzt den Wochenplan um die Sensorwahl, den manuellen Offset für den internen Sensor und einen zeitlich begrenzten Boost mit Endzeit in der FRITZ!Box.

@@ -96,6 +96,11 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
             self.h["temperatureOffset"].update(change["temperatureOffset"])
         else:
             self.h.update(change)
+        if self.effect == "empty_placeholder":
+            self.h["holidayPeriods"] = {
+                "periods": [],
+                "temperature": {"mode": "unknown"},
+            }
         if self.effect == "timer":
             self.unit["timer"] = {}
         if self.effect == "boost":
@@ -163,6 +168,75 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
         self.h["temperatureOffset"]["externalAvailableSensors"].append("new")
         with self.assertRaises(api.Problem):
             await self.review(EXT)
+        self.assertFalse(self.writes)
+
+    async def test_empty_placeholder_first_holiday(self):
+        self.h["holidayPeriods"] = {"periods": [], "temperature": {"mode": "unknown"}}
+        current = (await self.op("read"))["current"]
+        self.assertEqual(current["summer"], self.h["summerPeriod"])
+        self.assertEqual(current["holiday"], {"periods": []})
+        await self.commit(await self.review({"summer": {"enabled": False}}))
+        self.assertEqual(
+            self.writes[0]["interfaces"]["thermostatInterface"],
+            {"summerPeriod": {"enabled": False}},
+        )
+        self.assertEqual(self.h["holidayPeriods"]["temperature"]["mode"], "unknown")
+        draft = vacation(trip(DAY, 3 * DAY))
+        await self.commit(await self.review(draft))
+        self.assertEqual(self.h["holidayPeriods"], draft["holiday"])
+        self.effect = "empty_placeholder"
+        result = await self.commit(await self.review(vacation()))
+        self.assertEqual(result["current"]["holiday"], {"periods": []})
+        self.assertNotIn("unknown", str(self.writes))
+        self.assertEqual(len(self.writes), 3)
+
+    async def test_placeholder_is_read_only(self):
+        empty = {"periods": [], "temperature": {"mode": "unknown"}}
+        self.h["holidayPeriods"] = vacation(trip(DAY, 3 * DAY))["holiday"]
+        with self.assertRaises(api.Problem):
+            await self.review({"holiday": empty})
+        for invalid in [
+            empty | {"periods": [trip(DAY, 3 * DAY)]},
+            empty | {"extra": False},
+            empty | {"temperature": {"mode": "unknown", "celsius": 16}},
+        ]:
+            self.h["holidayPeriods"] = invalid
+            current = (await self.op("read"))["current"]
+            self.assertIsNone(current["holiday"])
+            self.assertIsNone(current["summer"])
+        self.h.update(holidayPeriods=empty, isHolidayActive=True)
+        self.assertFalse((await self.op("read"))["ready"])
+        self.assertIsNone((await self.op("read"))["current"]["holiday"])
+        self.assertFalse(self.writes)
+
+    async def test_raw_placeholder_bound_to_review(self):
+        self.h["holidayPeriods"] = {"periods": [], "temperature": {"mode": "unknown"}}
+        review = await self.review({"summer": {"enabled": False}})
+        self.h["holidayPeriods"] = {"periods": []}
+        with self.assertRaises(api.Problem):
+            await self.commit(review)
+        self.assertFalse(self.writes)
+
+    async def test_unlisted_external_sensor_is_display_only(self):
+        self.h["temperatureOffset"].update(
+            sensorMode="external", externalSensorUid="unlisted-id"
+        )
+        self.rows.append(dict(self.probe, UID="unlisted-id", name="Room probe"))
+        item = await self.op("read")
+        self.assertEqual(
+            item["sensorInfo"], {"reason": "unlisted", "name": "Room probe"}
+        )
+        self.assertNotIn("unlisted-id", str(item))
+        self.assertIsNone(item["current"]["sensor"])
+        self.assertEqual(item["choices"], [])
+        for draft in (EXT, {"sensor": {"mode": "internal", "offset": 0}}):
+            with self.assertRaises(api.Problem):
+                await self.review(draft)
+        await self.review({"summer": {"enabled": False}})
+        self.rows.append(dict(self.probe, UID="second", name=" ROOM probe "))
+        self.assertEqual((await self.op("read"))["sensorInfo"], {"reason": "unlisted"})
+        self.h["temperatureOffset"]["externalSensorUid"] = ""
+        self.assertEqual((await self.op("read"))["sensorInfo"], {"reason": "missing"})
         self.assertFalse(self.writes)
 
     async def test_incomplete(self):

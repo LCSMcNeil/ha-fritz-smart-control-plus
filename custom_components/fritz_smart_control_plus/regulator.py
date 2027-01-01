@@ -14,6 +14,9 @@ KEYS = {
 }
 DAY = 1440
 YEAR = 366 * DAY
+# FRITZ!OS can return this placeholder when no holiday has been configured.
+# It is a read format only. Never accept it as a draft or send it to the box.
+EMPTY_HOLIDAY = {"periods": [], "temperature": {"mode": "unknown"}}
 
 
 def require(condition):
@@ -109,6 +112,26 @@ def sensors(offset, rows, uid):
     return choices, value
 
 
+def sensor_info(offset, rows, uid):
+    """Describe an unresolved external source without making it selectable."""
+    if not isinstance(offset, dict) or offset.get("sensorMode") != "external":
+        return None
+    key = offset.get("externalSensorUid")
+    available = offset.get("externalAvailableSensors")
+    if not isinstance(key, str) or not key.strip() or key == uid:
+        return {"reason": "missing"}
+    if not windows.ids(available) or key in available:
+        return {"reason": "invalid"}
+    info = {"reason": "unlisted"}
+    matches = [r for r in rows if r.get("UID") == key]
+    if len(matches) == 1 and matches[0].get("isGroupUnit") is False:
+        name = matches[0].get("name")
+        label = windows.normalized(name)
+        if label and sum(windows.normalized(r.get("name")) == label for r in rows) == 1:
+            info["name"] = name
+    return info
+
+
 @dataclass
 class Snapshot:
     uid: str
@@ -117,6 +140,7 @@ class Snapshot:
     choices: list
     current: dict
     reason: str
+    sensor_info: dict | None = None
 
     @property
     def ready(self):
@@ -134,6 +158,7 @@ class Snapshot:
             "reason": self.reason,
             "choices": [n for _, n in self.choices],
             "current": self.current,
+            "sensorInfo": self.sensor_info,
         }
 
 
@@ -158,12 +183,15 @@ def read(call, uid, name):
         raise api.Problem("changed")
     h = unit["interfaces"]["thermostatInterface"]
     choices, sensor = [], None
+    info = None
     try:
         choices, sensor = sensors(h.get("temperatureOffset"), rows, uid)
     except api.Problem:
-        pass
+        info = sensor_info(h.get("temperatureOffset"), rows, uid)
     summer = h.get("summerPeriod")
     holiday = h.get("holidayPeriods")
+    if holiday == EMPTY_HOLIDAY and h.get("isHolidayActive") is False:
+        holiday = {"periods": []}
     try:
         validate_periods(summer, holiday)
     except api.Problem:
@@ -220,7 +248,7 @@ def read(call, uid, name):
         "holiday": holiday,
         "boost": {"enabled": boost.get("enabled"), "endTime": boost.get("endTime")},
     }
-    return Snapshot(uid, name, guard, choices, current, reason)
+    return Snapshot(uid, name, guard, choices, current, reason, info)
 
 
 def inspect(cfg, uid, name):
@@ -297,6 +325,12 @@ def verify(old, new, kind, expected, sent):
     if kind == "boost":
         value = new.current[kind]
         return value["enabled"] is True and value["endTime"] == sent["endTime"]
+    if (
+        kind == "holiday"
+        and expected["periods"] == []
+        and new.guard["holidayPeriods"] == EMPTY_HOLIDAY
+    ):
+        return new.current[kind] == {"periods": []}
     return new.current[kind] == expected
 
 

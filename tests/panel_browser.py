@@ -34,7 +34,7 @@ const comparison = uid => uid === "p" ?
 window.stored=0;window.activated=0;window.browsed=0;
 window.regWrites=0;
 const reg={revision:"demo",ready:true,choices:["Raum <A>"],current:{
- sensor:{mode:"internal",offset:-1},holiday:{periods:[],temperature:{mode:"temperature",celsius:16}},
+ sensor:{mode:"internal",offset:-1},holiday:{periods:[]},
  summer:{enabled:true,startTime:144000,endTime:367200},boost:{enabled:false}}};
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
@@ -135,6 +135,23 @@ def test(browser, width, height):
     assert page.locator(".day").count() == 7
     click("regulator")
     assert page.locator(".regGrid section").count() == 4
+    assert "Kein Urlaub eingetragen" in page.locator(".regGrid").inner_text()
+    page.evaluate("""() => {
+        const p = document.querySelector("fritz-heat-week");
+        window.savedReg = p.regulator;
+        p.regulator = {...p.regulator, current:{...p.regulator.current,sensor:null},
+          sensorInfo:{reason:"unlisted",name:"Probe <West>"},choices:[]};
+        p.render();
+    }""")
+    assert "Extern · Probe <West>" in page.locator(".regGrid").inner_text()
+    assert "fehlt in der Auswahlliste" in page.locator(".regGrid").inner_text()
+    assert page.locator('[data-a="editReg-sensor"]').count() == 0
+    assert page.locator('[data-a="editReg-summer"]').count() == 1
+    check()
+    page.evaluate("""() => {
+        const p = document.querySelector("fritz-heat-week");
+        p.regulator = window.savedReg; p.render();
+    }""")
     check()
     click("editReg-sensor")
     page.locator('[data-key="source"]').select_option("0")

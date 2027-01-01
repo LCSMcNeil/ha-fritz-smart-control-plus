@@ -24,7 +24,7 @@ from . import (
 )
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.2/panel.js"
+URL = "/fritz-smart-control-plus/0.9.2.1/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 

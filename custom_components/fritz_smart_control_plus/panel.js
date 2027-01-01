@@ -305,7 +305,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.2.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -1341,6 +1341,12 @@ class HeatWeek extends HTMLElement {
     this.render(k);
   }
   regValue(kind, value) {
+    if (kind === "sensor" && !value && this.regulator.sensorInfo) {
+      const { reason, name } = this.regulator.sensorInfo;
+      return name && reason === "unlisted"
+        ? "Extern · " + name
+        : "Extern · Zuordnung unklar";
+    }
     if (!value) return "Angaben fehlen oder sind nicht eindeutig";
     const when = (n) =>
       calendar[Math.floor(n / 1440) + 1][0] +
@@ -1455,6 +1461,16 @@ class HeatWeek extends HTMLElement {
       const value = current[kind],
         editing = edit === kind;
       const d = this.regDraft?.[kind];
+      const sensorIssue = this.regulator.sensorInfo?.reason;
+      const note =
+        kind === "sensor" && !value
+          ? (sensorIssue === "unlisted"
+              ? "Der eingestellte Sensor fehlt in der Auswahlliste der FRITZ!Box."
+              : sensorIssue === "missing"
+                ? "Die FRITZ!Box meldet keinen gültigen externen Sensor."
+                : "Die Sensorliste ist unvollständig, mehrdeutig oder ein Gerät ist offline.") +
+            " Bitte die Zuordnung in der FRITZ!Box prüfen und danach neu laden."
+          : regNotes[kind];
       const incomplete = (p) =>
         p.startTime == null || p.endTime == null || p.startTime === p.endTime;
       const invalid =
@@ -1464,7 +1480,7 @@ class HeatWeek extends HTMLElement {
           JSON.stringify(d) === JSON.stringify(value));
       return `<section class="card ${editing ? "regEdit" : ""}">
         <h2>${regLabels[kind]}</h2><div class="regSummary">${esc(this.regValue(kind, value))}</div>
-        <small>${regNotes[kind]}</small>
+        <small>${note}</small>
         ${
           editing
             ? this.regForm(kind, d) +

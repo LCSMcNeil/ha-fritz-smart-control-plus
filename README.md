@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.2 · Testversion für Home Assistant ab 2025.10**
+**0.9.2.1 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -73,10 +73,10 @@ Die Auswahl stammt ausschließlich aus `windowOpenMode.externalAvailableSensors`
 
 Wähle unter **Thermostate** einen Einzelregler. **Wochenplan** öffnet die gewohnte Ansicht. **Regler & Boost** lädt die Einstellungen frisch von der Box. Wähle eine Karte, ändere die Werte und öffne **Prüfen**. Erst **Speichern** oder **Boost starten** sendet die angezeigte Änderung. Ein Wechsel zu einem anderen Regler verwirft den Entwurf nach Rückfrage.
 
-- **Temperatursensor** zeigt die aktive Quelle. Beim internen Sensor lässt sich der Offset von −5 bis +5 °C in 0,5-Grad-Schritten einstellen. Beim Wechsel zurück auf intern den vorgeschlagenen Wert 0 prüfen. Bei externer Regelung übernimmt der gewählte Sensor die Korrektur. Die Box nennt die zulässigen Kandidaten. Fehlt eine eindeutige Zuordnung oder ist ein Kandidat offline, bleibt die Sensorwahl gesperrt.
+- **Temperatursensor** zeigt die aktive Quelle. Beim internen Sensor lässt sich der Offset von −5 bis +5 °C in 0,5-Grad-Schritten einstellen. Beim Wechsel zurück auf intern den vorgeschlagenen Wert 0 prüfen. Bei externer Regelung übernimmt der gewählte Sensor die Korrektur. Die Box nennt die zulässigen Kandidaten. Fehlt eine eindeutige Zuordnung oder ist ein Kandidat offline, bleibt die Sensorwahl gesperrt. Fehlt der eingestellte externe Sensor in der Auswahlliste, zeigt das Panel seinen Namen nur bei eindeutiger Zuordnung in der Geräteübersicht. Prüfe die Zuordnung in der FRITZ!Box und lade die Ansicht neu.
 - **Boost** läuft ab Bestätigung für die gewählte Dauer. Die Integration übergibt die Endzeit an die Box und kontrolliert sie. Die angezeigte Endzeit folgt der Ortszeit des Browsers. Prüfe bei fehlender Bestätigung den Zustand direkt in der Box.
 - **Sommerbetrieb** setzt einen jährlich wiederkehrenden Zeitraum für Frostschutz. Beim Ausschalten entfernt die Box das Start- und Enddatum.
-- **Urlaub** verwaltet bis zu vier jährlich wiederkehrende Zeiträume mit einer gemeinsamen Temperatur von 8 bis 28 °C. Die Box benötigt die vollständige Liste. Zum Löschen des letzten Zeitraums die leere Liste bestätigen. Bei der Auswahl sind volle Stunden möglich. Die [FRITZ!OS-8.5-Spezifikation](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml) beschreibt den Endtag als eingeschlossen. Plane ihn vollständig ein und prüfe das Ende in der Box. Automatisches Löschen nach einmaligem Urlaub ist laut Spezifikation ohne Funktion.
+- **Urlaub** verwaltet bis zu vier jährlich wiederkehrende Zeiträume mit einer gemeinsamen Temperatur von 8 bis 28 °C. Bei leerer Liste und inaktivem Urlaub erkennt der Editor den Temperaturmodus `unknown` als Platzhalter. Beim ersten Hinzufügen schlägt er 16 °C vor. Die Box benötigt die vollständige Liste. Zum Löschen des letzten Zeitraums die leere Liste bestätigen. Bei der Auswahl sind volle Stunden möglich. Die [FRITZ!OS-8.5-Spezifikation](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml) beschreibt den Endtag als eingeschlossen. Plane ihn vollständig ein und prüfe das Ende in der Box. Automatisches Löschen nach einmaligem Urlaub ist laut Spezifikation ohne Funktion.
 
 Zeiträume über den Jahreswechsel sind möglich. Der Editor blockiert Überschneidungen einschließlich des Endtags. Bei unbekannten Zeitformaten bleiben beide Zeitraumkarten schreibgeschützt. Bei Sonderbetrieb, API-Sperre oder unklarem Betriebszustand ist die Ansicht schreibgeschützt. **↻** aktualisiert die Anzeige.
 
