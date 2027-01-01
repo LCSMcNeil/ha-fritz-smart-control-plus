@@ -32,16 +32,34 @@ const comparison = uid => uid === "p" ?
  {name:"Regler A",comfort:22,reduced:18,adaptive:true,changes:["mon","tue"],previous:{mon:"06:00-08:00",tue:"10:00-12:00"},summer:"Aus"},
  {name:"Regler <B>",comfort:20,reduced:17,adaptive:false,changes:[],previous:{},summer:"01.05. bis 31.08."}]};
 window.stored=0;window.activated=0;window.browsed=0;
+window.regWrites=0;
+const reg={revision:"demo",ready:true,choices:["Raum <A>"],current:{
+ sensor:{mode:"internal",offset:-1},holiday:{periods:[],temperature:{mode:"temperature",celsius:16}},
+ summer:{enabled:true,startTime:144000,endTime:367200},boost:{enabled:false}}};
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
  case "browse":{
   browsed++;
   if(window.pauseBrowse) await new Promise((resolve,reject)=>{window.failBrowse=reject;});
-  const list=await panel.ha.callWS({op:{plan:"rooms",windows:"rooms",plugs:"plugs",templates:"templates"}[m.tab]});
+  const list=await panel.ha.callWS({op:{plan:"rooms",regulator:"rooms",windows:"rooms",plugs:"plugs",templates:"templates"}[m.tab]});
   const uid=m.uid in list?m.uid:Object.keys(list)[0];
-  const item=await panel.ha.callWS({op:{plan:"read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
+  const item=await panel.ha.callWS({op:{plan:"read",regulator:"regulator_read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
   return {list,uid,item};
+ }
+ case "regulator_read":return structuredClone(reg);
+ case "regulator_review":{
+    if(m.uid!=="a"||m.name!=="Badezimmer"||m.revision!=="demo")throw Error();
+    next=structuredClone(m.draft);
+    const kind=Object.keys(next)[0];
+    return {ticket:"reg",kind,before:reg.current[kind],after:next[kind]};
+ }
+ case "regulator_commit":{
+    if(m.ticket!=="reg"||m.confirm!==true||m.draft)throw Error();
+    regWrites++;
+    if(next.boost){reg.ready=false;reg.reason="boost";reg.current.boost={enabled:true,endTime:1800000000}}
+    else Object.assign(reg.current,next);
+    return structuredClone(reg);
  }
  case "firmware":return [
  {name:"Test <A>",model:"Steckdose",version:"04.01",available:true,connected:true},
@@ -115,6 +133,60 @@ def test(browser, width, height):
     if os.getenv("PANEL_SHOTS"):
         page.screenshot(path=f"/tmp/week-{width}.png")
     assert page.locator(".day").count() == 7
+    click("regulator")
+    assert page.locator(".regGrid section").count() == 4
+    check()
+    click("editReg-sensor")
+    page.locator('[data-key="source"]').select_option("0")
+    click("review")
+    assert "Extern · Raum <A>" in page.locator("dialog").inner_text()
+    assert page.locator("dialog").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    click("cancel")
+    assert page.evaluate("regWrites") == 0
+    click("review")
+    click("commit")
+    assert page.evaluate("regWrites") == 1
+    click("editReg-sensor")
+    page.locator('[data-key="source"]').select_option("internal")
+    page.locator('[data-key="offset"]').select_option("-2.5")
+    click("review")
+    assert "-2,5 °C" in page.locator("dialog").inner_text()
+    click("cancel")
+    click("undoReg")
+    click("editReg-holiday")
+    click("addTrip")
+    assert page.locator('[data-a="review"]').is_disabled()
+    for key, value in [
+        ("startTime-date", "1440"),
+        ("startTime-hour", "120"),
+        ("endTime-date", "4320"),
+    ]:
+        page.locator(f'[data-key="period-0-{key}"]').select_option(value)
+    page.locator('[data-key="temp"]').select_option("15.5")
+    check()
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/reg-{width}.png")
+    click("review")
+    assert "02.01. 02:00" in page.locator("dialog").inner_text()
+    click("cancel")
+    click("removeTrip-0")
+    click("undoReg")
+    click("editReg-summer")
+    page.locator('[data-key="enabled"]').select_option("no")
+    click("review")
+    assert "Aus" in page.locator("dialog").inner_text()
+    click("cancel")
+    click("undoReg")
+    click("editReg-boost")
+    page.locator('[data-key="minutes"]').select_option("20")
+    click("review")
+    assert "20 Minuten" in page.locator("dialog").inner_text()
+    click("commit")
+    assert page.evaluate("regWrites") == 2
+    assert "Boost aktiv" in page.locator("main").inner_text()
+    assert page.locator('[data-a="editReg-boost"]').count() == 0
+    click("weekView")
+    check()
     click("day-1")
     click("add")
     page.locator('[data-key="period-0-0"]').select_option("22")

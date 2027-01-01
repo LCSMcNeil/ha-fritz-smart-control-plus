@@ -1,0 +1,309 @@
+"""Simulated router. No live thermostat or credentials required."""
+
+import asyncio
+import unittest
+from contextlib import nullcontext
+from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from homeassistant.config_entries import ConfigEntryState
+from test_plan import plan, unit
+
+from custom_components.fritz_smart_control_plus import api, panel, regulator
+
+DAY = regulator.DAY
+TEMP = {"mode": "temperature", "celsius": 16}
+EXT = {"sensor": {"mode": "external", "index": 0}}
+BOOST = {"boost": {"minutes": 10}}
+
+
+def trip(start, end):
+    return {"startTime": start, "endTime": end, "deleteAfterEndActive": False}
+
+
+def vacation(*periods):
+    return {"holiday": {"periods": list(periods), "temperature": TEMP}}
+
+
+class Regulator(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.entry = SimpleNamespace(
+            entry_id="box",
+            state=ConfigEntryState.LOADED,
+            modified_at=1,
+            runtime_data=asyncio.Lock(),
+            data={},
+        )
+        self.hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_entries=lambda _: [self.entry]),
+            data={panel.PENDING: {}},
+            async_add_executor_job=asyncio.to_thread,
+        )
+        self.unit = unit(plan())
+        self.h = self.unit["interfaces"]["thermostatInterface"]
+        self.h.update(
+            state="valid",
+            thermostatState="noError",
+            boost={"enabled": False},
+            isHolidayActive=False,
+            isSummertimeActive=False,
+            lockedDeviceApiEnabled=False,
+            windowOpenMode={"enabled": False},
+            adaptiveHeatingModeEnabled=True,
+            setPointTemperature={"mode": "temperature", "celsius": 18},
+            temperatureOffset={
+                "sensorMode": "internal",
+                "internalOffset": 0,
+                "externalAvailableSensors": ["probe"],
+            },
+            summerPeriod={
+                "enabled": True,
+                "startTime": 100 * DAY,
+                "endTime": 200 * DAY,
+            },
+            holidayPeriods={"periods": [], "temperature": TEMP},
+        )
+        self.probe = {
+            "UID": "probe",
+            "name": "Probe",
+            "isConnected": True,
+            "isGroupUnit": False,
+        }
+        self.rows = [self.unit, self.probe]
+        self.writes = []
+        self.effect = ""
+        self.enterContext(
+            patch.object(api, "session", return_value=nullcontext(self.box))
+        )
+        self.enterContext(patch.object(regulator.time, "sleep"))
+
+    def box(self, path, body=None):
+        if path == "overview/units":
+            self.assertIsNone(body)
+            return deepcopy(self.rows)
+        self.assertEqual(path, "configuration/units/test%201")
+        if body is None:
+            return deepcopy(self.unit)
+        self.writes.append(deepcopy(body))
+        if self.effect == "lost":
+            raise TimeoutError
+        if self.effect == "ignored":
+            return
+        change = deepcopy(body["interfaces"]["thermostatInterface"])
+        self.assertEqual(len(change), 1)
+        if "temperatureOffset" in change:
+            self.h["temperatureOffset"].update(change["temperatureOffset"])
+        else:
+            self.h.update(change)
+        if self.effect == "timer":
+            self.unit["timer"] = {}
+        if self.effect == "boost":
+            self.h["boost"]["endTime"] += 60
+
+    async def op(self, op, user="a", **data):
+        msg = {"op": "regulator_" + op, "entry": "box"}
+        if op != "commit":
+            msg.update(uid="test 1", name="Test")
+        return await panel.handle(self.hass, user, msg | data)
+
+    async def review(self, draft):
+        rev = (await self.op("read"))["revision"]
+        return await self.op("review", revision=rev, draft=draft)
+
+    async def commit(self, r, **data):
+        return await self.op("commit", ticket=r["ticket"], confirm=True, **data)
+
+    async def test_list_and_sensor(self):
+        item = panel.browse({}, "regulator")["item"]
+        self.assertEqual(item["choices"], ["Probe"])
+        self.assertNotIn("probe", str(item))
+        r = await self.review(EXT)
+        self.assertEqual(r["before"], {"mode": "internal", "offset": 0})
+        self.assertFalse(self.writes)
+        result = await self.commit(r)
+        self.assertEqual(result["current"]["sensor"], EXT["sensor"])
+        self.assertEqual(
+            self.writes,
+            [
+                {
+                    "interfaces": {
+                        "thermostatInterface": {
+                            "temperatureOffset": {
+                                "sensorMode": "external",
+                                "externalSensorUid": "probe",
+                            }
+                        }
+                    }
+                }
+            ],
+        )
+        await self.commit(
+            await self.review({"sensor": {"mode": "internal", "offset": -2.5}})
+        )
+        self.assertEqual(
+            self.writes[-1]["interfaces"]["thermostatInterface"]["temperatureOffset"],
+            {"sensorMode": "internal", "internalOffset": -2.5},
+        )
+
+    async def test_unsafe_sensors(self):
+        for row in (
+            dict(self.probe, isConnected=False),
+            dict(self.probe, isGroupUnit=True),
+            dict(self.probe, name=" "),
+            dict(self.probe, UID="different"),
+        ):
+            self.rows = [self.unit, row]
+            with self.assertRaises(api.Problem):
+                await self.review(EXT)
+        self.rows = [self.unit, self.probe, self.probe]
+        with self.assertRaises(api.Problem):
+            await self.review(EXT)
+        self.rows = [self.unit, self.probe, dict(self.probe, UID="new", name=" PROBE ")]
+        self.h["temperatureOffset"]["externalAvailableSensors"].append("new")
+        with self.assertRaises(api.Problem):
+            await self.review(EXT)
+        self.assertFalse(self.writes)
+
+    async def test_incomplete(self):
+        self.h.pop("holidayPeriods")
+        state = await self.op("read")
+        self.assertIsNone(state["current"]["summer"])
+        with self.assertRaises(api.Problem):
+            await self.review({"summer": {"enabled": False}})
+        self.assertFalse(self.writes)
+
+    async def test_seasons(self):
+        holiday = vacation(trip(365 * DAY, DAY + 60), trip(2 * DAY, 4 * DAY))
+        await self.commit(await self.review(holiday))
+        self.assertEqual(self.h["holidayPeriods"], holiday["holiday"])
+        await self.commit(await self.review({"summer": {"enabled": False}}))
+        self.assertEqual(self.h["holidayPeriods"], holiday["holiday"])
+        await self.commit(await self.review(vacation()))
+        self.assertEqual(self.h["holidayPeriods"]["periods"], [])
+        summer = {"enabled": True, "startTime": 365 * DAY, "endTime": DAY}
+        await self.commit(await self.review({"summer": summer}))
+        self.assertEqual(self.h["summerPeriod"], summer)
+        self.assertEqual(len(self.writes), 4)
+
+    async def test_invalid(self):
+        for draft in [
+            EXT | BOOST,
+            {},
+            {"boost": {"minutes": True}},
+            {"boost": {"minutes": 90}},
+            {"boost": {"minutes": 5, "endTime": 0}},
+            {"sensor": {"mode": "external", "index": True}},
+            {"sensor": {"mode": "internal", "offset": 0}},
+            {"summer": {"enabled": False, "startTime": 0}},
+            {"summer": {"enabled": 1}},
+            {"summer": {"enabled": True, "startTime": 60, "endTime": DAY}},
+            vacation(trip(0, 0)),
+            vacation(trip(-60, 120)),
+            vacation(trip(0, 366 * DAY)),
+            vacation(trip(0, 31)),
+            vacation(trip(90 * DAY, 100 * DAY)),
+            vacation(trip(200 * DAY + 60, 250 * DAY)),
+            vacation(trip(365 * DAY, DAY), trip(0, DAY)),
+            vacation(trip(0, DAY) | {"deleteAfterEndActive": True}),
+            vacation(*(trip(i * 2 * DAY, (i * 2 + 1) * DAY) for i in range(5))),
+            *[
+                {"sensor": {"mode": "internal", "offset": v}}
+                for v in (False, 0.2, 5.5, -6, "1")
+            ],
+            *[
+                {"sensor": {"mode": "external", "index": v}}
+                for v in (-1, 1, 1.0, "probe")
+            ],
+        ]:
+            with self.subTest(draft=draft), self.assertRaises(api.Problem):
+                await self.review(draft)
+        self.assertFalse(self.writes)
+
+    async def test_boost_end(self):
+        with patch.object(regulator.time, "time", return_value=1800000000):
+            r = await self.review(BOOST)
+        with patch.object(regulator.time, "time", return_value=1800000100):
+            result = await self.commit(r)
+        self.assertEqual(
+            result["current"]["boost"], {"enabled": True, "endTime": 1800000700}
+        )
+        self.assertFalse(result["ready"])
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_intervention(self):
+        for change in (
+            {"isHolidayActive": True},
+            {"isSummertimeActive": True},
+            {"windowOpenMode": {"enabled": True}},
+            {"adaptiveHeatingModeEnabled": False},
+            {"lockedDeviceApiEnabled": True},
+            {"boost": {"enabled": True}},
+            {"temperatureRangeLock": {"temperatureLockEnabled": True}},
+        ):
+            r = await self.review(BOOST)
+            with patch.dict(self.h, change), self.assertRaises(api.Problem):
+                await self.commit(r)
+        r = await self.review(EXT)
+        self.probe["name"] = "Different"
+        with self.assertRaises(api.Problem):
+            await self.commit(r)
+        self.assertFalse(self.writes)
+
+    async def test_ticket(self):
+        r = await self.review(BOOST)
+        with self.assertRaises(api.Problem):
+            await self.commit(r, user="other")
+        with self.assertRaises(api.Problem):
+            await self.commit(r, draft=EXT)
+        with self.assertRaises(api.Problem):
+            await self.commit(r)
+        r = await self.review(BOOST)
+        with self.assertRaises(api.Problem):
+            await self.op("commit", ticket=r["ticket"], confirm=False)
+        with self.assertRaises(api.Problem):
+            await self.commit(r)
+        self.assertFalse(self.writes)
+
+    async def test_one_attempt(self):
+        for effect in ("lost", "ignored", "timer", "boost"):
+            with self.subTest(effect=effect), patch.dict(self.h), patch.dict(self.unit):
+                self.effect = effect
+                self.writes.clear()
+                r = await self.review(BOOST)
+                with self.assertRaisesRegex(api.Problem, "verification"):
+                    await self.commit(r)
+                with self.assertRaises(api.Problem):
+                    await self.commit(r)
+                self.assertEqual(len(self.writes), 1)
+
+    async def test_expiry_and_stale_device(self):
+        with patch.object(panel, "monotonic", return_value=100):
+            r = await self.review(EXT)
+        with (
+            patch.object(panel, "monotonic", return_value=400),
+            self.assertRaises(api.Problem),
+        ):
+            await self.commit(r)
+        rev = (await self.op("read"))["revision"]
+        self.unit["timer"] = {}
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.op("review", revision=rev, draft=BOOST)
+        self.assertFalse(self.writes)
+
+    async def test_special_modes(self):
+        for state, reason in [
+            ({"windowOpenMode": {"enabled": True}}, "window"),
+            ({"isSummertimeActive": True}, "summer"),
+            ({"isHolidayActive": True}, "holiday"),
+            ({"lockedDeviceApiEnabled": True}, "locked"),
+            ({"temperatureRangeLock": {"temperatureLockEnabled": True}}, "range"),
+            ({"thermostatState": "unknown"}, "state"),
+        ]:
+            with patch.dict(self.h, state):
+                data = await self.op("read")
+                self.assertEqual(data["reason"], reason)
+                self.assertFalse(data["ready"])
+                with self.assertRaises(api.Problem):
+                    await self.review(EXT)
+        self.assertFalse(self.writes)

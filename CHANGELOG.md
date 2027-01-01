@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.2 · Prüfversion
+
+- **Thermostate → Regler & Boost** ergänzt den Wochenplan um die Sensorwahl, den manuellen Offset für den internen Sensor und einen zeitlich begrenzten Boost mit Endzeit in der FRITZ!Box.
+- Sommerbetrieb und bis zu vier jährliche Urlaubszeiträume können pro Einzelregler bearbeitet werden. Die Vorschau zeigt alle Zeiträume der jeweiligen Funktion. Die Prüfung berücksichtigt Überschneidungen über den Jahreswechsel.
+- Eine Bestätigung gilt für genau eine Änderung. Die Integration prüft den Gerätestand erneut und kontrolliert die Antwort der Box. Bei unklarer Rückmeldung wiederholt sie keinen Schreibbefehl.
+
 ## 0.9.1 · Prüfversion
 
 - Der erste Reiter heißt **Thermostate**. Das Panel merkt sich die letzte Auswahl je Ansicht und Box.

@@ -12,10 +12,19 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 
-from . import DOMAIN, api, firmware, plugs, template_editor, templates, windows
+from . import (
+    DOMAIN,
+    api,
+    firmware,
+    plugs,
+    regulator,
+    template_editor,
+    templates,
+    windows,
+)
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.1/panel.js"
+URL = "/fritz-smart-control-plus/0.9.2/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -354,7 +363,7 @@ def browse(cfg, tab, preferred=None):
             items = templates.catalog_from(read)
         elif tab == "plugs":
             items = plugs.catalog_from(read)
-        elif tab in ("plan", "windows"):
+        elif tab in ("plan", "regulator", "windows"):
             items = api.devices_from(read)
         else:
             raise api.Problem("invalid")
@@ -370,6 +379,8 @@ def browse(cfg, tab, preferred=None):
                     raise api.Problem("changed")
             elif tab == "plugs":
                 item = plugs.read(read, uid, name)
+            elif tab == "regulator":
+                item = regulator.read(read, uid, name).public()
             elif tab == "windows":
                 item = windows.read(read, uid, name).public()
             else:
@@ -425,6 +436,7 @@ async def handle(hass, user, msg):
             "activate_commit",
             "window_commit",
             "plug_commit",
+            "regulator_commit",
             "lock_commit",
         ):
             record = pending.pop(key, None)
@@ -439,6 +451,10 @@ async def handle(hass, user, msg):
                 or entry.modified_at != version
             ):
                 raise api.Problem("changed")
+            if op == "regulator_commit":
+                if set(msg) - {"id", "type", "entry", "op", "ticket", "confirm"}:
+                    raise api.Problem("invalid")
+                return await run(regulator.save, cfg, old, new)
             if op == "lock_commit":
                 if (msg.get("uid"), msg.get("name")) != (uid, name):
                     raise api.Problem("changed")
@@ -456,6 +472,8 @@ async def handle(hass, user, msg):
             return saved.fields()
         uid, name = msg["uid"], msg["name"]
         templates.valid_id(uid)
+        if op == "regulator_read":
+            return await run(regulator.inspect, cfg, uid, name)
         if op == "lock_read":
             snapshot = await run(plugs.inspect, cfg, uid, name)
             return {
@@ -476,12 +494,17 @@ async def handle(hass, user, msg):
             "activate_review",
             "window_review",
             "plug_review",
+            "regulator_review",
             "lock_review",
         ):
             raise api.Problem("invalid")
         pending.pop(key, None)
         version = entry.modified_at
-        if op == "lock_review":
+        if op == "regulator_review":
+            old, new = await run(
+                regulator.prepare, cfg, uid, name, msg["revision"], msg["draft"]
+            )
+        elif op == "lock_review":
             old, new = await run(
                 plugs.prepare_locks, cfg, uid, name, msg["revision"], msg["draft"]
             )
@@ -522,6 +545,14 @@ async def handle(hass, user, msg):
         )
         if op == "activate_review":
             return {"ticket": token, "activation": summary}
+        if op == "regulator_review":
+            kind = next(iter(new))
+            return {
+                "ticket": token,
+                "kind": kind,
+                "before": old.current[kind],
+                "after": new[kind],
+            }
         if op == "lock_review":
             return {
                 "ticket": token,
@@ -561,6 +592,9 @@ async def handle(hass, user, msg):
                 "plug_read",
                 "plug_review",
                 "plug_commit",
+                "regulator_read",
+                "regulator_review",
+                "regulator_commit",
                 "window_read",
                 "window_review",
                 "window_commit",
@@ -569,7 +603,9 @@ async def handle(hass, user, msg):
             )
         ),
         vol.Optional("entry"): str,
-        vol.Optional("tab"): vol.In(("plan", "windows", "templates", "plugs")),
+        vol.Optional("tab"): vol.In(
+            ("plan", "regulator", "windows", "templates", "plugs")
+        ),
         vol.Optional("uid"): str,
         vol.Optional("name"): str,
         vol.Optional("draft"): dict,

@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.1 · Testversion für Home Assistant ab 2025.10**
+**0.9.2 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -69,7 +69,20 @@ Die Auswahl stammt ausschließlich aus `windowOpenMode.externalAvailableSensors`
 4. Über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten. Adresse und HTTPS-Port bestätigen. Den automatisch angezeigten SHA-256-Fingerabdruck mit dem Zertifikat der Box über eine bereits vertrauenswürdige Verbindung vergleichen. Nur bei Übereinstimmung bestätigen und anschließend die Zugangsdaten in Home Assistant eingeben. Bei einem Zertifikatswechsel unter **Konfigurieren** beide Fingerabdrücke prüfen. Erst nach Bestätigung und erfolgreichem Abruf der Geräte wird der neue Wert gespeichert. Danach **Konfigurieren** erneut öffnen.
 5. Die Geräteübersicht benötigt Smart-Home-Zugriff. Zum Öffnen und Ändern der Pläne verlangt die API die Berechtigung `apps` oder `boxadmin`. Zugangsdaten und HA-Backups vertraulich behandeln. Keine Supportdaten oder Zugangsdaten in Issues veröffentlichen.
 
-## Temperatursensor und Boost ab 0.3.1
+## Thermostate → Regler & Boost ab 0.9.2
+
+Wähle unter **Thermostate** einen Einzelregler. **Wochenplan** öffnet die gewohnte Ansicht. **Regler & Boost** lädt die Einstellungen frisch von der Box. Wähle eine Karte, ändere die Werte und öffne **Prüfen**. Erst **Speichern** oder **Boost starten** sendet die angezeigte Änderung. Ein Wechsel zu einem anderen Regler verwirft den Entwurf nach Rückfrage.
+
+- **Temperatursensor** zeigt die aktive Quelle. Beim internen Sensor lässt sich der Offset von −5 bis +5 °C in 0,5-Grad-Schritten einstellen. Beim Wechsel zurück auf intern den vorgeschlagenen Wert 0 prüfen. Bei externer Regelung übernimmt der gewählte Sensor die Korrektur. Die Box nennt die zulässigen Kandidaten. Fehlt eine eindeutige Zuordnung oder ist ein Kandidat offline, bleibt die Sensorwahl gesperrt.
+- **Boost** läuft ab Bestätigung für die gewählte Dauer. Die Integration übergibt die Endzeit an die Box und kontrolliert sie. Die angezeigte Endzeit folgt der Ortszeit des Browsers. Prüfe bei fehlender Bestätigung den Zustand direkt in der Box.
+- **Sommerbetrieb** setzt einen jährlich wiederkehrenden Zeitraum für Frostschutz. Beim Ausschalten entfernt die Box das Start- und Enddatum.
+- **Urlaub** verwaltet bis zu vier jährlich wiederkehrende Zeiträume mit einer gemeinsamen Temperatur von 8 bis 28 °C. Die Box benötigt die vollständige Liste. Zum Löschen des letzten Zeitraums die leere Liste bestätigen. Bei der Auswahl sind volle Stunden möglich. Die [FRITZ!OS-8.5-Spezifikation](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml) beschreibt den Endtag als eingeschlossen. Plane ihn vollständig ein und prüfe das Ende in der Box. Automatisches Löschen nach einmaligem Urlaub ist laut Spezifikation ohne Funktion.
+
+Zeiträume über den Jahreswechsel sind möglich. Der Editor blockiert Überschneidungen einschließlich des Endtags. Bei unbekannten Zeitformaten bleiben beide Zeitraumkarten schreibgeschützt. Bei Sonderbetrieb, API-Sperre oder unklarem Betriebszustand ist die Ansicht schreibgeschützt. **↻** aktualisiert die Anzeige.
+
+Jede Vorschau ist fünf Minuten gültig und an Benutzer, Box, Gerät und den geprüften Zustand gebunden. Vor der Bestätigung liest die Integration die Konfiguration erneut. Sie sendet höchstens eine Änderung und liest danach bei verzögerter Rückmeldung bis zu dreimal nach. Für diese Funktionen entstehen keine HA-Automationen. Die neuen Schreibfunktionen wurden mit simulierten Geräten geprüft.
+
+## Bisheriger Dialog für Temperatursensor und Boost ab 0.3.1
 
 Unter **Konfigurieren → Temperatursensor und Boost** einen Regler wählen. Im internen Betrieb erscheint der manuelle Offset, im externen Betrieb der zugeordnete Sensor. Ein Strich steht für fehlende Informationen. Die Zuordnung wird nur gelesen. Der Offset im Supportexport allein zeigt nicht, welcher Sensor die Regelung bestimmt.
 
@@ -136,11 +149,11 @@ Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert 
 | Funktion | Schnittstelle | Zugriff |
 |---|---|---|
 | Wochenplan, Komfort, Eco, adaptiver Heizbeginn | configuration/units | Lesen und bestätigt schreiben |
-| Sensorquelle und manueller Offset | temperatureOffset | Lesen |
+| Sensorquelle und manueller Offset | temperatureOffset | Quelle oder internen Offset nach Bestätigung ändern |
 | Boost | boost.enabled und boost.endTime | Bestätigter Start mit Endzeit |
 | Heizvorlagen | configuration/templates und overview/templates | Anzeigen, Zeiten oder feste Temperatur speichern, separat anwenden |
 | Ventilwerte | Lokaler Supportexport | Lesen |
-| Urlaub und Sommerbetrieb am Einzelregler | thermostatInterface | Schutzprüfung |
+| Urlaub und Sommerbetrieb am Einzelregler | holidayPeriods und summerPeriod | Zeiträume separat prüfen und bestätigt ersetzen |
 | Fenstererkennung | windowOpenMode | Zuordnung lesen und bestätigt ersetzen |
 | Bediensperren | onOffInterface | Lokal und über die Oberfläche getrennt wählbar |
 | Steckdosen | onOffInterface und timer | Schalten und Zeitschaltung getrennt bestätigen |

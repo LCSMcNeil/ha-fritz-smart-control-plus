@@ -59,6 +59,29 @@ const temps = Array.from({ length: 41 }, (_, i) => [
   8 + i / 2,
   val("temp", 8 + i / 2),
 ]);
+const regLabels = {
+  sensor: "Temperatursensor",
+  boost: "Boost",
+  summer: "Sommerbetrieb",
+  holiday: "Urlaub",
+};
+const regReasons = {
+  locked: "Bedienung über die Schnittstelle gesperrt",
+  boost: "Boost aktiv",
+  window: "Fenster-offen-Modus aktiv",
+  holiday: "Urlaub aktiv",
+  summer: "Sommerbetrieb aktiv",
+  range: "Temperaturbereich gesperrt",
+  state: "Gerätestatus unklar",
+};
+const regNotes = {
+  sensor: "Nur die von der Box angebotenen Sensoren sind wählbar.",
+  boost: "Volle Heizleistung mit fester Endzeit in der FRITZ!Box.",
+  summer:
+    "Jährlicher Frostschutz bis einschließlich Enddatum. Ausschalten löscht den Zeitraum.",
+  holiday:
+    "Jährlich wiederkehrend. Speichern ersetzt alle Urlaubszeiten dieses Reglers. Der Endtag bleibt für weitere Zeiträume gesperrt.",
+};
 const errors = {
   changed:
     "Der Stand hat sich geändert oder die Vorschau ist abgelaufen. Bitte neu laden.",
@@ -193,6 +216,17 @@ button:disabled{opacity:.52;cursor:default}button:enabled:hover{filter:brightnes
 .primary{color:white;background:#006c72}.soft{background:var(--selected)}.outline{border-color:var(--line)}
 .row,footer{justify-content:space-between;flex-wrap:wrap}.bar{justify-content:space-between;margin:18px 0;flex-wrap:wrap}
 .tabs{gap:3px;background:var(--track);border-radius:14px;padding:4px}.tabs button{flex:auto;background:transparent;color:var(--muted);white-space:nowrap}.tabs .on{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #00283314}
+.regNav{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.regNav button{flex:1 1 auto}
+.regGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.regGrid .card,.regTrip{display:grid;gap:12px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.regGrid .regEdit{border-color:var(--accent)}
+.regGrid label{display:grid;gap:4px;min-width:0;font-size:14px}
+.regGrid select{width:100%}.regGrid footer{margin:0}
+.regSummary{white-space:pre-line;overflow-wrap:anywhere;font-weight:600;color:var(--accent)}
+.regTrip{padding-top:10px;border-top:1px solid var(--line)}
+.regLine{display:flex;gap:10px;flex-wrap:wrap}.regLine label{flex:1 1 105px}
+@media(max-width:680px){.regGrid{grid-template-columns:minmax(0,1fr);gap:12px}}
 .windows{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px;align-items:start;overflow-wrap:anywhere}
 .windows .card{display:grid;gap:12px}.windows .adapt{min-height:50px;border-radius:12px;border:1px solid var(--line);padding:10px;overflow-wrap:anywhere}
 .windows .adapt:has(:checked){background:var(--selected);border-color:var(--accent)}
@@ -271,7 +305,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.1</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -327,6 +361,7 @@ class HeatWeek extends HTMLElement {
     );
   }
   get dirty() {
+    if (this.regulator) return !!this.regDraft;
     if (this.plug)
       return !!this.autoDraft || this.locksDirty || this.timerDirty;
     if (this.windows)
@@ -357,6 +392,7 @@ class HeatWeek extends HTMLElement {
     this.lastSelection = this.base?.selected || [];
   }
   clearDetail() {
+    this.regulator = this.regDraft = null;
     this.autoDraft =
       this.firmware =
       this.base =
@@ -369,6 +405,7 @@ class HeatWeek extends HTMLElement {
   showItem(data, at) {
     this.clearDetail();
     if (this.tab === "firmware") this.firmware = data;
+    else if (this.tab === "regulator") this.regulator = data;
     else if (this.tab === "plugs") this.setPlug(data);
     else if (this.tab === "windows") this.setWindows(data);
     else if (this.tab === "plan") {
@@ -418,7 +455,11 @@ class HeatWeek extends HTMLElement {
         }
         this.showItem(structuredClone(prev.data), prev.at);
         this.cached = true;
-        if (age < 15000 && !["plugs", "firmware"].includes(this.tab)) return;
+        if (
+          age < 15000 &&
+          !["plugs", "firmware", "regulator"].includes(this.tab)
+        )
+          return;
       }
       this.render();
       let data;
@@ -444,6 +485,7 @@ class HeatWeek extends HTMLElement {
       } else {
         const op = {
           plan: "read",
+          regulator: "regulator_read",
           windows: "window_read",
           templates: "template",
           plugs: "plug_read",
@@ -504,6 +546,7 @@ class HeatWeek extends HTMLElement {
       return;
     }
     this.notice = this.error = "";
+    if (this.regulator) return this.regulatorChange(k, v);
     if (this.plug && ["lock-local", "lock-api"].includes(k)) {
       this.lockDraft[k.slice(5)] = el.checked;
       this.render(k);
@@ -564,6 +607,7 @@ class HeatWeek extends HTMLElement {
       items.map(([a, b]) => clock(a) + "-" + clock(b)).join(", ") || "-";
   }
   action(a) {
+    if (a === "weekView") a = "plan";
     this.notice = this.error = "";
     const [kind, num] = a.split("-");
     if (a === "retry" || a === "reload") {
@@ -571,13 +615,22 @@ class HeatWeek extends HTMLElement {
       return;
     }
     if (a === "refreshFirmware") return this.load("list", true);
-    if (["plan", "templates", "windows", "plugs", "firmware"].includes(a)) {
+    if (
+      [
+        "plan",
+        "regulator",
+        "templates",
+        "windows",
+        "plugs",
+        "firmware",
+      ].includes(a)
+    ) {
       if (a !== this.tab && this.leave()) {
         const keepRoom =
           this.rooms &&
           this.uid &&
           this.tab !== "plugs" &&
-          ["plan", "windows"].includes(a);
+          ["plan", "regulator", "windows"].includes(a);
         this.tab = a;
         this.load(keepRoom ? "item" : "list");
       }
@@ -592,6 +645,7 @@ class HeatWeek extends HTMLElement {
       this.submit(a);
       return;
     }
+    if (this.regulator) return this.regulatorAction(a);
     if (this.plug) {
       if (a === "refreshPlug") {
         if (this.leave()) this.load("item", true);
@@ -722,7 +776,22 @@ class HeatWeek extends HTMLElement {
     this.busy = true;
     this.render();
     try {
-      if (this.plug && op === "locks") {
+      if (this.regulator && op === "review") {
+        this.review = await this.call("regulator_review", {
+          ...this.target,
+          revision: this.regulator.revision,
+          draft: this.regDraft,
+        });
+      } else if (this.regulator && op === "commit") {
+        const { ticket } = this.review;
+        this.review = null;
+        this.regulator = await this.call("regulator_commit", {
+          ticket,
+          confirm: true,
+        });
+        this.regDraft = null;
+        this.notice = "Gespeichert und in der FRITZ!Box geprüft.";
+      } else if (this.plug && op === "locks") {
         this.review = await this.call("lock_review", {
           ...this.target,
           revision: this.plug.revision,
@@ -828,6 +897,8 @@ class HeatWeek extends HTMLElement {
       }
     } catch (e) {
       this.review = null;
+      if (this.regulator && (op === "commit" || e.code === "changed"))
+        this.clearDetail();
       if (this.plug && (op === "commit" || e.code === "changed")) {
         this.plug = this.draft = this.autoDraft = null;
       }
@@ -835,6 +906,9 @@ class HeatWeek extends HTMLElement {
         this.windows = this.base = this.draft = null;
       }
       this.error =
+        (this.regulator && e.code === "invalid"
+          ? "Bitte Änderung, Temperatur und Zeiträume prüfen. Urlaub und Sommerbetrieb dürfen sich nicht überschneiden."
+          : null) ||
         (op === "auto" && e.code === "invalid"
           ? "Bitte die Regel ändern und Grenzwert sowie Dauer prüfen."
           : null) ||
@@ -1202,7 +1276,225 @@ class HeatWeek extends HTMLElement {
         }
       </section></div>`;
   }
+  regulatorAction(a) {
+    const { current, ready } = this.regulator;
+    if (a === "undoReg") this.regDraft = null;
+    if (a.startsWith("editReg-") && ready && !this.regDraft) {
+      const field = a.split("-")[1];
+      if (!current[field]) return;
+      this.regDraft = {
+        [field]:
+          field === "boost" ? { minutes: 10 } : structuredClone(current[field]),
+      };
+    }
+    const holiday = this.regDraft?.holiday;
+    if (a === "addTrip" && holiday && holiday.periods.length < 4) {
+      holiday.temperature ??= { mode: "temperature", celsius: 16 };
+      holiday.periods.push({
+        startTime: null,
+        endTime: null,
+        deleteAfterEndActive: false,
+      });
+    }
+    if (a.startsWith("removeTrip-") && holiday) {
+      holiday.periods.splice(Number(a.split("-")[1]), 1);
+      if (!holiday.periods.length)
+        holiday.temperature = structuredClone(current.holiday.temperature);
+    }
+    this.render();
+    if (a.startsWith("editReg-"))
+      this.wrap.querySelector(".regEdit")?.scrollIntoView({ block: "nearest" });
+  }
+  regulatorChange(k, v) {
+    const d = this.regDraft;
+    if (!d) return;
+    const [key, index, field, part] = k.split("-");
+    const n = Number(v);
+    if (key === "source")
+      d.sensor =
+        v === "internal"
+          ? {
+              mode: "internal",
+              offset: this.regulator.current.sensor.offset ?? 0,
+            }
+          : { mode: "external", index: n };
+    if (key === "offset") d.sensor.offset = n;
+    if (key === "minutes") d.boost.minutes = n;
+    if (key === "enabled")
+      d.summer =
+        v === "yes"
+          ? this.regulator.current.summer.enabled
+            ? { ...this.regulator.current.summer }
+            : { enabled: true, startTime: null, endTime: null }
+          : { enabled: false };
+    if (key === "temp") d.holiday.temperature.celsius = n;
+    if (key === "period") {
+      const p = d.summer || d.holiday.periods[Number(index)];
+      const old = p[field] ?? 0;
+      p[field] =
+        v === ""
+          ? null
+          : part === "date"
+            ? n + (old % 1440)
+            : old - (old % 1440) + n;
+    }
+    this.render(k);
+  }
+  regValue(kind, value) {
+    if (!value) return "Angaben fehlen oder sind nicht eindeutig";
+    const when = (n) =>
+      calendar[Math.floor(n / 1440) + 1][0] +
+      (kind === "holiday" ? " " + clock((n % 1440) / 15) : "");
+    const range = (p) => when(p.startTime) + " – " + when(p.endTime);
+    if (kind === "sensor")
+      return value.mode === "internal"
+        ? "Intern · " +
+            (value.offset > 0 ? "+" : "") +
+            val("temp", value.offset)
+        : "Extern · " + this.regulator.choices[value.index];
+    if (kind === "boost") {
+      if (value.minutes) return value.minutes + " Minuten ab Bestätigung";
+      if (value.enabled === false) return "Aus";
+      if (value.enabled !== true) return "Status unbekannt";
+      return value.endTime > 0
+        ? "Aktiv bis " + new Date(value.endTime * 1000).toLocaleString("de-DE")
+        : "Aktiv · Ende unbekannt";
+    }
+    if (kind === "summer") return value.enabled ? range(value) : "Aus";
+    return value.periods.length
+      ? [
+          val("temp", value.temperature.celsius),
+          ...value.periods.map(range),
+        ].join("\n")
+      : "Kein Urlaub eingetragen";
+  }
+  regForm(kind, value) {
+    const field = (label, key, opts, selected) =>
+      `<label>${label}${select(key, opts, selected, label)}</label>`;
+    const days = calendar.map(([, label], i) => [
+      i ? (i - 1) * 1440 : "",
+      label,
+    ]);
+    const hours = Array.from({ length: 24 }, (_, i) => [i * 60, clock(i * 4)]);
+    const period = (p, i) =>
+      ["startTime", "endTime"]
+        .map((k, j) => {
+          const x = p[k],
+            key = "period-" + i + "-" + k,
+            title = j ? "Bis" : "Von";
+          return `<div class="regLine">${field(title, key + "-date", days, x == null ? "" : x - (x % 1440))}
+        ${kind === "holiday" && x != null ? field(title + " Uhrzeit", key + "-hour", hours, x % 1440) : ""}</div>`;
+        })
+        .join("");
+    if (kind === "boost")
+      return field(
+        "Dauer",
+        "minutes",
+        [5, 10, 15, 20, 30, 45, 60].map((n) => [n, n + " Minuten"]),
+        value.minutes,
+      );
+    if (kind === "sensor")
+      return (
+        field(
+          "Temperaturquelle",
+          "source",
+          [
+            ["internal", "Interner Sensor"],
+            ...this.regulator.choices.map((s, i) => [i, "Extern · " + s]),
+          ],
+          value.index ?? "internal",
+        ) +
+        (value.mode === "internal"
+          ? field(
+              "Manueller Offset",
+              "offset",
+              Array.from({ length: 21 }, (_, i) => [
+                i / 2 - 5,
+                val("temp", i / 2 - 5),
+              ]),
+              value.offset,
+            )
+          : "<small>Der externe Sensor bestimmt die Korrektur automatisch.</small>")
+      );
+    if (kind === "summer")
+      return (
+        field(
+          "Jährlicher Frostschutz",
+          "enabled",
+          [
+            ["no", "Aus"],
+            ["yes", "Ein"],
+          ],
+          value.enabled ? "yes" : "no",
+        ) + (value.enabled ? period(value, 0) : "")
+      );
+    return (
+      (value.periods.length
+        ? field(
+            "Temperatur für alle Urlaube",
+            "temp",
+            temps,
+            value.temperature.celsius,
+          )
+        : "<p>Keine Zeiträume</p>") +
+      value.periods
+        .map(
+          (p, i) =>
+            `<div class="regTrip"><div class="row"><b>Urlaub ${i + 1}</b>${btn("removeTrip-" + i, "Entfernen", "outline")}</div>${period(p, i)}</div>`,
+        )
+        .join("") +
+      (value.periods.length < 4
+        ? btn("addTrip", "Zeitraum hinzufügen", "soft")
+        : "")
+    );
+  }
+  regulatorView() {
+    const { current, ready } = this.regulator;
+    const edit = this.regDraft && Object.keys(this.regDraft)[0];
+    const card = (kind) => {
+      const value = current[kind],
+        editing = edit === kind;
+      const d = this.regDraft?.[kind];
+      const incomplete = (p) =>
+        p.startTime == null || p.endTime == null || p.startTime === p.endTime;
+      const invalid =
+        editing &&
+        ((kind === "summer" && d.enabled && incomplete(d)) ||
+          (kind === "holiday" && d.periods.some(incomplete)) ||
+          JSON.stringify(d) === JSON.stringify(value));
+      return `<section class="card ${editing ? "regEdit" : ""}">
+        <h2>${regLabels[kind]}</h2><div class="regSummary">${esc(this.regValue(kind, value))}</div>
+        <small>${regNotes[kind]}</small>
+        ${
+          editing
+            ? this.regForm(kind, d) +
+              `<footer>${btn("undoReg", "Verwerfen", "outline")}${btn("review", "Prüfen", "primary", invalid)}</footer>`
+            : ready && value
+              ? btn(
+                  "editReg-" + kind,
+                  kind === "boost" ? "Dauer wählen" : "Bearbeiten",
+                  "outline",
+                  !!edit,
+                )
+              : ""
+        }
+      </section>`;
+    };
+    return `${this.notice ? `<p class="msg" role="status">${esc(this.notice)}</p>` : ""}
+      ${!ready ? `<p class="msg">Nur Anzeige · ${esc(regReasons[this.regulator.reason] || regReasons.state)}. Zum Aktualisieren ↻ wählen.</p>` : ""}
+      <div class="regGrid">${Object.keys(regLabels).map(card).join("")}</div>`;
+  }
+  regulatorDialog() {
+    const { kind, before, after } = this.review;
+    return `<dialog aria-labelledby="checkReg"><small>${esc(this.routers[this.entry])} · ${esc(this.target.name)}</small>
+      <h2 id="checkReg">${regLabels[kind]} prüfen</h2>
+      <div class="diff"><small>Bisher</small><div class="regSummary">${esc(this.regValue(kind, before))}</div></div>
+      <div class="diff"><small>Nach Bestätigung</small><div class="regSummary">${esc(this.regValue(kind, after))}</div></div>
+      <p>${regNotes[kind]}</p>
+      <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", kind === "boost" ? "Boost starten" : "Speichern", "primary", this.busy)}</footer></dialog>`;
+  }
   dialog() {
+    if (this.regulator) return this.regulatorDialog();
     if (this.plug) return this.plugDialog();
     if (this.windows) {
       return `<dialog aria-label="Fensterzuordnung prüfen"><h2>${esc(this.target.name)}</h2>
@@ -1372,11 +1664,12 @@ class HeatWeek extends HTMLElement {
     this.shadowRoot.querySelector('[data-a="reload"]').disabled = this.busy;
     this.wrap.innerHTML = `<fieldset ${this.busy ? "disabled" : ""}>
   <div class="row">${Object.keys(this.routers || {}).length > 1 ? select("router", Object.entries(this.routers), this.entry, "FRITZ!Box") : ""}</div>
-  <div class="bar"><div class="tabs">${btn("plan", "Thermostate", this.tab === "plan" ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
+  <div class="bar"><div class="tabs">${btn("plan", "Thermostate", ["plan", "regulator"].includes(this.tab) ? "on" : "")}${btn("windows", "Fenster", this.tab === "windows" ? "on" : "")}${btn("templates", "Vorlagen", plan ? "" : "on")}${btn("plugs", "Steckdosen", plugTab ? "on" : "")}${btn("firmware", "Firmware", this.tab === "firmware" ? "on" : "")}</div>
   ${options.length ? select("item", options, this.uid, plugTab ? "Steckdose" : plan ? "Heizkörperregler" : "Vorlage") : ""}</div>
+  ${["plan", "regulator"].includes(this.tab) && this.uid ? `<div class="regNav">${btn("weekView", "Wochenplan", this.tab === "plan" ? "primary" : "outline")}${btn("regulator", "Regler & Boost", this.tab === "regulator" ? "primary" : "outline")}</div>` : ""}
   ${this.cached ? `<small class="hint" role="status">Stand ${esc(this.fetched)} · ${this.busy ? "Wird aktualisiert …" : "Zum Aktualisieren oben ↻ wählen"}</small>` : this.busy ? '<p class="msg" role="status">Bitte warten …</p>' : ""}
   ${this.error ? `<p class="msg error" role="alert">${esc(this.error)}</p>` : ""}
-  ${this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
+  ${this.regulator ? this.regulatorView() : this.firmware ? this.firmwareView() : this.plug ? this.plugEditor() : this.windows ? this.windowEditor() : this.draft ? this.editor() : this.template ? this.preview() : !this.busy && !this.error ? `<p class="card">Keine ${plugTab ? "Einzelsteckdosen" : plan ? "Einzelregler" : "Heizvorlagen"} gefunden.</p>` : ""}
   </fieldset>${this.review ? this.dialog() : ""}`;
     const dialog = this.wrap.querySelector("dialog");
     if (dialog) {
