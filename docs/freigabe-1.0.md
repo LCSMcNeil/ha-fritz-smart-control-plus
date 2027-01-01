@@ -28,6 +28,20 @@ Die automatisierten Tests arbeiten mit simulierten Antworten. Die installierte I
 
 Vor schreibenden Tests Ausgangswerte lokal erfassen und den Rückweg klären. Keine privaten Supportdaten im Repository. Eine technisch bestätigte Einstellung ist kein Nachweis der physischen Ventilbewegung oder des Schaltvorgangs.
 
+## Bisher bestätigte Praxistests mit 0.9.4
+
+Die folgenden Prüfungen fanden mit echten Geräten an einer FRITZ!Box 6660 Cable statt. Die ursprüngliche Konfiguration wurde danach zurückgelesen. Die Beispiele enthalten keine personenbezogenen Daten.
+
+| Modell | Firmware | Ergebnis |
+| --- | --- | --- |
+| FRITZ!Smart Energy 200 | 04.32 | Lokale Bediensperre setzen und zurücknehmen; Relais blieb unverändert. |
+| FRITZ!Smart Energy 200 | 04.32 | Aus- und Einschalten getrennt bestätigt; beide Zustände zurückgelesen. |
+| FRITZ!Smart Energy 200 | 04.32 | Countdown auf eine Minute gesetzt, abgeschalteten Zustand festgestellt; Timer anschließend deaktiviert und ursprünglichen Schaltzustand wiederhergestellt. |
+| FRITZ!Smart Energy 200 | 04.32 | Standby-Abschaltung mit 2 W und 20 Sekunden eingestellt; abgeschalteten Zustand festgestellt; anschließend Regel deaktiviert und ursprünglichen Schaltzustand wiederhergestellt. |
+| FRITZ!Smart Thermo 302 | 05.37 | Neue Wochenvorlage für einen Einzelregler einschließlich Sommerbetrieb erstellt, bearbeitet, aktiviert und zurückgelesen. Ausgangsplan über die Vorlage wiederhergestellt. Testvorlage erfolgreich umbenannt und zurückbenannt. |
+
+Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibtests und reale Vorschauen vor. Eine erfolgreich erzeugte Vorschau ersetzt keine bestätigte Änderung. Beim Heizplan wurde die gespeicherte Konfiguration geprüft; eine physische Ventilbewegung war nicht Gegenstand dieses Tests.
+
 ## Freigabe und Katalog
 
 - [ ] Praxistests dokumentieren und offene Fehler bewerten.
