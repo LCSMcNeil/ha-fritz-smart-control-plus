@@ -26,6 +26,11 @@ window.assigned=0;
 const names=["Fenster links","Balkontür <West>","SehrLangerKontaktname".repeat(4)];
 const summary=ids=>({mode:ids.length?"external":"internal",names:ids.map(i=>names[i])});
 const statusOf=ids=>({revision:"test",choices:names,current:summary(ids),selected:ids,reason:""});
+const comparison = uid => uid === "p" ?
+ {fields:{temperature:18},summer:null,devices:[{name:"Regler B",target:"20,5 °C",changes:[]}]} :
+ {fields:weekly,summer:"01.05. bis 31.08.",devices:[
+ {name:"Regler A",comfort:22,reduced:18,adaptive:true,changes:["mon","tue"],previous:{mon:"06:00-08:00",tue:"10:00-12:00"},summer:"Aus"},
+ {name:"Regler <B>",comfort:20,reduced:17,adaptive:false,changes:[],previous:{},summer:"01.05. bis 31.08."}]};
 window.stored=0;window.activated=0;
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
@@ -62,10 +67,11 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "review":next=m.draft;return {ticket:"ok",before:plan,after:next};
  case "commit":if(m.ticket!=="ok"||m.confirm!==true)throw Error();writes++;return next;
  case "templates":return {t:"Freier Tag",p:"Festtemperatur",u:"Unvollständig"};
- case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,editable:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"v1",limited:true,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:"actions",presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C",editable:{temperature:18},revision:"v2"}),rooms:["Beispiel A","<b>Text</b>"]};
+ case "template":if(m.uid==="u") return {name:"Test", rooms:["X".repeat(90)],limited:true,actions:["thermostatTimetable"]};return {...(m.uid==="t"?{name:"Freier Tag",times:plan,editable:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"v1",limited:false,actions:["thermostatOnOff","thermostatTimetable"],summer:"01.05. bis 31.08.",reason:null,presets:[{comfort:21,reduced:16},{}]}:{name:"Festtemperatur",setting:"18 °C",editable:{temperature:18},revision:"v2"}),rooms:["Beispiel A","<b>Text</b>"]};
  case "template_review":if(!m.revision || m.name!==(m.uid==="t"?"Freier Tag":"Festtemperatur"))throw Error();return {ticket:"storage",before:m.base,after:m.draft};
  case "template_commit":if(m.ticket!=="storage"||!m.confirm)throw Error();stored++;return {verified:true};
- case "activate_review":return {ticket:"explicit",activation:{fields:weekly,summer:"01.05. bis 31.08.",devices:[{name:"Regler A",comfort:22,reduced:18,changes:["mon"]}]}};
+ case "template_compare":if(!m.revision || m.confirm || m.ticket)throw Error();return comparison(m.uid);
+ case "activate_review":return {ticket:"explicit",activation:comparison(m.uid)};
  case "activate_commit":if(m.ticket!=="explicit"||!m.confirm)throw Error();activated++;return {verified:true};
  default:throw Error()
  }
@@ -165,6 +171,19 @@ def test(browser, width, height):
     check()
     assert page.get_by_text("<b>Text</b>", exact=True).count() == 1
     assert page.get_by_text("Vorlage bearbeiten", exact=True).count() == 1
+    click("compare")
+    assert dialog.locator('[data-a="commit"]').count() == 0
+    assert "06:00–08:00" in dialog.inner_text()
+    assert "05:30–07:00 · 17:00–21:30" in dialog.inner_text()
+    assert "Ganztägig Eco" in dialog.inner_text()
+    assert "Wochenzeiten unverändert" in dialog.inner_text()
+    assert "Regler <B>" in dialog.inner_text()
+    assert "Adaptiv ein" in dialog.inner_text()
+    assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    if os.getenv("PANEL_SHOTS"):
+        page.screenshot(path=f"/tmp/comparison-{width}.png")
+    click("cancel")
+    assert page.evaluate("activated+stored") == 0
     click("activate")
     assert "01.05. bis 31.08." in page.locator("dialog").inner_text()
     assert "Regler A" in page.locator("dialog").inner_text()
@@ -196,6 +215,11 @@ def test(browser, width, height):
     assert page.evaluate("stored") == 1
     check()
     page.locator('[data-key="item"]').select_option("p")
+    click("compare")
+    assert "20,5 °C" in dialog.inner_text() and "18 °C" in dialog.inner_text()
+    assert "Sommerbetrieb" not in dialog.inner_text()
+    assert not dialog.locator('[data-a="commit"]').count()
+    click("cancel")
     assert "18 °C" in page.locator("main").inner_text()
     check()
     click("editTemplate")
@@ -207,6 +231,7 @@ def test(browser, width, height):
     check()
     page.locator('[data-key="item"]').select_option("u")
     assert page.locator('[data-a="editTemplate"]').count() == 0
+    assert not page.locator('[data-a="compare"]').count()
     assert "Zeiten nicht eindeutig" in page.locator("main").inner_text()
     assert page.locator(".day").count() == 0
     assert "18 °C" not in page.locator("main").inner_text()

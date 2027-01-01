@@ -229,6 +229,14 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .wide{width:100%}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:14px 0}.choices button{border-color:var(--line)}.choices .soft{border-color:var(--accent)}
 footer{margin-top:16px;gap:6px}footer small{margin-right:auto}.msg{padding:12px;margin:12px 0;background:var(--selected);border-radius:12px}.error{color:var(--warn);font-weight:600}.hint{margin-top:12px;display:block}
 dialog{border:none;background:var(--paper);color:inherit;border-radius:20px;max-width:min(500px,94vw);width:100%;max-height:88dvh;padding:20px}dialog::backdrop{background:#001e2f80}
+dialog.comparison{max-width:min(660px,94vw);overscroll-behavior:contain}
+.comparison .compareRoom{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+.compareRoom h3{margin-bottom:3px}.compareRoom>small{display:block}
+.compareRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding:10px 0 0}
+.compareRow>b{grid-column:1/-1;font-size:14px}.compareRow small{display:block;margin-bottom:2px}
+.compareRow strong{color:var(--accent)}.compareRoom p{margin-top:7px}
+.comparison footer{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 0 2px}
+@media(max-width:480px){.compareRow{grid-template-columns:1fr}.compareRow small{display:inline-block;margin:0 6px 0 0}.compareRow{font-size:14px}.comparison footer{position:static}}
 .diff{display:grid;gap:4px;margin:12px 0;padding-top:10px;border-top:1px solid var(--line)}.diff strong{color:var(--accent)}
 .tag{display:inline-block;background:var(--selected);color:var(--accent);padding:5px 10px;border-radius:10px;font-weight:600;margin:5px 4px 5px 0}
 h2,.msg,.tag,.dim,.diff{overflow-wrap:anywhere}fieldset{padding:0;border:0;margin:0;min-width:0}
@@ -261,7 +269,7 @@ class HeatWeek extends HTMLElement {
     this.day = 0;
     this.targets = new Set();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.8.2</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.0</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -552,8 +560,12 @@ class HeatWeek extends HTMLElement {
           ?.scrollIntoView({ block: "nearest" });
       return;
     }
-    if (a === "activate" && this.template?.editable && !this.draft) {
-      this.submit("activate");
+    if (
+      ["compare", "activate"].includes(a) &&
+      this.template?.editable &&
+      !this.draft
+    ) {
+      this.submit(a);
       return;
     }
     if (a === "editTemplate" && this.template?.editable) {
@@ -631,7 +643,8 @@ class HeatWeek extends HTMLElement {
       this.wrap.querySelector("#copy").scrollIntoView({ block: "nearest" });
   }
   async submit(op) {
-    if (op === "commit" && !this.review) return;
+    if (op === "commit" && (!this.review?.ticket || this.review.comparison))
+      return;
     this.busy = true;
     this.render();
     try {
@@ -684,6 +697,13 @@ class HeatWeek extends HTMLElement {
         });
         this.setWindows(result);
         this.notice = "Zuordnung gespeichert und in der FRITZ!Box geprüft.";
+      } else if (op === "compare") {
+        this.review = {
+          comparison: await this.call("template_compare", {
+            ...this.target,
+            revision: this.template.revision,
+          }),
+        };
       } else if (op === "activate") {
         this.review = await this.call("activate_review", {
           ...this.target,
@@ -1117,17 +1137,8 @@ class HeatWeek extends HTMLElement {
         <p>Die neue Auswahl ersetzt die bisherige Fenstererkennung dieses Reglers. Offene Kontakte können die Heizung sofort beeinflussen.</p>
         <footer>${btn("cancel", "Zurück", "outline", this.busy)}${btn("commit", "Zuordnung speichern", "primary", this.busy)}</footer></dialog>`;
     }
-    if (this.review.activation) {
-      const { fields, summer, devices } = this.review.activation;
-      const fixed = "temperature" in fields;
-      return `<dialog aria-labelledby="confirm-title"><small>FRITZ!Box · ${esc(this.routers[this.entry])}</small>
-      <h2 id="confirm-title">${esc(this.template.name)} aktivieren?</h2>
-      <p class="hint">${fixed ? "Neuer Sollwert " + esc(val("temperature", fields.temperature)) : "Ersetzt den Wochenplan der folgenden Regler. Die Temperaturen stammen von den Reglern."}</p>
-      <p class="msg"><b>Sommerbetrieb</b> · ${esc(summer || "Keine Änderung am Regler")}</p>
-      ${devices.map((d) => `<div class="diff"><b>${esc(d.name)}</b>${fixed ? "" : `<small>Komfort ${esc(val("comfort", d.comfort))} · Eco ${esc(val("reduced", d.reduced))}</small><span>${d.changes.length ? "Geänderte Tage · " + d.changes.map((k) => dayNames[days.indexOf(k)].slice(0, 2)).join(", ") : "Zeiten unverändert"}</span>`}${summer ? `<small>Bisheriger Sommerbetrieb · ${esc(d.summer || "unbekannt")}</small>` : ""}</div>`).join("")}
-      ${fixed ? "" : week(fields)}
-      <footer>${btn("cancel", "Abbrechen", "outline", this.busy)}${btn("commit", "Jetzt aktivieren", "primary", this.busy)}</footer></dialog>`;
-    }
+    if (this.review.comparison || this.review.activation)
+      return this.comparisonDialog();
     const { before, after } = this.review;
     const names = {
       reduced: "Eco",
@@ -1147,6 +1158,59 @@ class HeatWeek extends HTMLElement {
     .join("")}
   <p>${this.template ? "Nur die gespeicherte Vorlage wird geändert. Sie wird jetzt nicht angewendet. Verknüpfungen nutzen beim nächsten Aufruf die neuen Werte." : "Der Wochenplan wird direkt in der FRITZ!Box geändert."}</p>
   <footer>${btn("cancel", "Zurück", "outline")}${btn("commit", this.template ? "Vorlage speichern" : "Jetzt speichern", "primary", this.busy)}</footer></dialog>`;
+  }
+  comparisonDialog() {
+    const readOnly = !!this.review.comparison;
+    const { fields, summer, devices } =
+      this.review.comparison || this.review.activation;
+    const fixed = "temperature" in fields;
+    const pair = (heading, oldValue, nextValue) =>
+      `<div class="compareRow"><b>${esc(heading)}</b><span><small>Aktuell</small>${esc(oldValue)}</span><strong><small>Vorlage</small>${esc(nextValue)}</strong></div>`;
+    const rooms = devices
+      .map((device) => {
+        const adaptive =
+          typeof device.adaptive === "boolean"
+            ? " · Adaptiv " + (device.adaptive ? "ein" : "aus")
+            : "";
+        const schedule = device.changes
+          .map((k) =>
+            pair(
+              dayNames[days.indexOf(k)],
+              device.previous?.[k] ? label(device.previous[k]) : "Unbekannt",
+              label(fields[k]),
+            ),
+          )
+          .join("");
+        const target = fixed
+          ? pair(
+              "Solltemperatur",
+              device.target || "Unbekannt",
+              val("temperature", fields.temperature),
+            )
+          : "";
+        const season =
+          summer && device.summer !== summer
+            ? pair("Sommerbetrieb", device.summer || "Unbekannt", summer)
+            : "";
+        return `<section class="compareRoom"><h3>${esc(device.name)}</h3>
+        ${
+          fixed
+            ? target
+            : `<small>Komfort ${esc(val("comfort", device.comfort))} · Eco ${esc(val("reduced", device.reduced))}${adaptive}</small>
+        ${schedule || "<p>Wochenzeiten unverändert</p>"}`
+        }
+        ${season || (summer ? "<small>Sommerbetrieb unverändert</small>" : "")}</section>`;
+      })
+      .join("");
+    return `<dialog class="comparison" aria-labelledby="confirm-title">
+      <small>${esc(this.routers[this.entry])} · ${devices.length} Regler</small>
+      <h2 id="confirm-title">${esc(this.template.name)}${readOnly ? " im Vergleich" : " aktivieren?"}</h2>
+      <p class="hint">${readOnly ? "Nur Ansicht. Die Einstellungen bleiben unverändert." : fixed ? "Übernimmt den Sollwert für alle angezeigten Regler." : "Ersetzt die Wochenpläne. Komfort, Eco und adaptiver Heizbeginn bleiben je Regler erhalten."}</p>
+      ${fixed ? "" : `<p class="msg"><b>Sommerbetrieb</b> · ${esc(summer || "Keine Änderung am Regler")}</p>`}
+      ${rooms}
+      ${readOnly || fixed ? "" : `<details><summary>Gesamte Woche anzeigen</summary>${week(fields)}</details>`}
+      <footer>${btn("cancel", readOnly ? "Schließen" : "Abbrechen", "outline", this.busy)}
+      ${readOnly ? "" : btn("commit", "Jetzt aktivieren", "primary", this.busy)}</footer></dialog>`;
   }
   preview() {
     const t = this.template;
@@ -1218,7 +1282,7 @@ class HeatWeek extends HTMLElement {
     ${t.times && !hasTarget && !t.setting ? '<p class="hint">Der Wochenplan legt die Zeiten fest. Komfort und Eco richten sich nach dem jeweiligen Regler.</p>' : ""}
     <hr>
     ${!t.editable ? `<p class="hint">${esc(editNotes[t.edit_reason] || "Keine bearbeitbare Zeit- oder Temperaturvorgabe verfügbar.")}</p>` : ""}
-    ${t.editable ? `<p class="hint">Aktivieren überträgt die gespeicherten Einstellungen auf die Regler. Zuerst wird die Wirkung geprüft.</p>${btn("activate", "Vorlage aktivieren", "wide outline")}` : t.limited ? `<div class="msg" role="status">${esc(reasons[t.reason] || "Bitte direkt in der FRITZ!Box prüfen.")}</div>` : "<small>Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>"}
+    ${t.editable ? `${btn("compare", "Mit Reglern vergleichen", "wide soft")}<small class="hint">Vor dem Aktivieren prüfst du die Änderungen nochmals.</small>${btn("activate", "Vorlage aktivieren", "wide outline")}` : t.limited ? `<div class="msg" role="status">${esc(reasons[t.reason] || "Bitte direkt in der FRITZ!Box prüfen.")}</div>` : "<small>Zum Anwenden den bisherigen Dialog unter „Konfigurieren“ öffnen.</small>"}
     </section></div>`;
   }
   render(focus) {

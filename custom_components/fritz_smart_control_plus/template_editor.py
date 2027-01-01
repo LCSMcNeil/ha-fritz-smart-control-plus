@@ -7,7 +7,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 from time import sleep
 
-from . import api, templates
+from . import api, templates, windows
 from .plan import DAYS, Plan
 
 ON_OFF = "thermostatOnOff"
@@ -44,17 +44,18 @@ def editable(raw, rooms):
     """Narrower than a generic template PUT. Preserve any companion mode verbatim."""
     check = templates.ensure
     t = raw["template"]
-    check(raw.get("delayTime", 0) == 0 and not raw.get("scenario"))
+    check(
+        type(raw.get("delayTime", 0)) is int
+        and raw.get("delayTime", 0) == 0
+        and not raw.get("scenario")
+    )
     check(t.get("isAutoCreated") is False and t["memberType"] == "thermostat")
     check(
         set(t)
         <= {"memberUnitUids", "memberType", "isAutoCreated", "timer", "interfaces"}
     )
-    check(
-        rooms
-        and all(isinstance(n, str) and n for n in rooms.values())
-        and len(set(rooms.values())) == len(rooms)
-    )
+    labels = {windows.normalized(n) for n in rooms.values()}
+    check(rooms and "" not in labels and len(labels) == len(rooms), "members")
     actions = raw["applyType"]
     check(isinstance(actions, list))
     interfaces = {k: v for k, v in t.get("interfaces", {}).items() if v != {}}
@@ -112,6 +113,7 @@ def editable(raw, rooms):
     if ON_OFF in actions:
         check(type(summer.get("enabled")) is bool, "summer")
         if summer["enabled"]:
+            check(summer.get("startTime") != summer.get("endTime"), "summer")
             fields.update(
                 summerStart=calendar_day(summer.get("startTime")),
                 summerEnd=calendar_day(summer.get("endTime")),

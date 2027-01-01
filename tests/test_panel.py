@@ -182,8 +182,8 @@ class Panel(unittest.IsolatedAsyncioTestCase):
             }
             raw["applyType"] = ["thermostatOnOff", "thermostatTimetable"]
             result = await self.op("template", uid="t")
-            self.assertTrue(result["limited"])
-            self.assertEqual(result["reason"], "actions")
+            self.assertFalse(result["limited"])
+            self.assertIsNone(result["reason"])
             self.assertIn("Aus", result["summer"])
             raw["template"].pop("interfaces")
             raw["applyType"] = [templates.TIME]

@@ -1,9 +1,10 @@
 """Admin-only local panel. No timers, services, or background writes."""
 
+import http.client
 import secrets
 from datetime import date, timedelta
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 
 import voluptuous as vol
 from homeassistant.components import panel_custom
@@ -14,7 +15,7 @@ from homeassistant.config_entries import ConfigEntryState
 from . import DOMAIN, api, firmware, plugs, template_editor, templates, windows
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.8.2/panel.js"
+URL = "/fritz-smart-control-plus/0.9.0/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -45,8 +46,10 @@ def summer_period(h):
     if not isinstance(data, dict):
         return None
     if data.get("enabled") is False:
-        return "Aus · bisheriger Zeitraum entfällt"
+        return "Aus"
     bounds = [data.get(k) for k in ("startTime", "endTime")]
+    if bounds[0] == bounds[1]:
+        return None
     if data.get("enabled") is not True or not all(
         type(v) is int and 0 <= v <= 525600 and v % 1440 == 0 for v in bounds
     ):
@@ -83,7 +86,9 @@ def preview(cfg, uid):
             or raw.get("scenario")
         ):
             raise api.Problem("unsafe_template")
-        units = {r["UID"]: r for r in call("overview/units")}
+        rows = call("overview/units")
+        units = {r["UID"]: r for r in rows}
+        templates.ensure(len(units) == len(rows), "members")
         names = {k: r["name"] for k, r in units.items()}
         rooms = [names.get(k, "Unbekannter Regler") for k in t["memberUnitUids"]]
         result = {
@@ -129,7 +134,8 @@ def preview(cfg, uid):
         try:
             members = t["memberUnitUids"]
             if (
-                members
+                isinstance(members, list)
+                and members
                 and len(members) == len(set(members))
                 and all(api.eligible(units[k]) for k in members)
             ):
@@ -140,10 +146,15 @@ def preview(cfg, uid):
                 result["editable"] = values
                 result.pop("edit_reason")
         except templates.TemplateError as exc:
-            if exc.field in {"interfaces", "mode", "periods", "summer"}:
+            if exc.field in {"members", "interfaces", "mode", "periods", "summer"}:
                 result["edit_reason"] = exc.field
         except api.ERRORS:
             pass
+        # A combined schedule has its own validator. The legacy configuration
+        # dialog only accepts a single action and is not the panel's authority.
+        if "editable" in result and template_editor.ON_OFF in result["actions"]:
+            result.update(limited=False, reason=None)
+            return result
         try:
 
             def snapshot(path):
@@ -169,6 +180,7 @@ def preview(cfg, uid):
         except api.ERRORS:
             return result
         result["limited"] = False
+        result["reason"] = None
         result["rooms"] = list(known.rooms.values())
         result["times"] = known.times
         return result
@@ -200,18 +212,36 @@ def activation_snapshot(call, uid, name, revision):
     return states, fields, summer
 
 
+def target_label(target):
+    """Only show explicit set points and recognised presets."""
+    if not isinstance(target, dict):
+        return None
+    mode = target.get("mode")
+    if mode == "temperature" and templates.valid_temp(target.get("celsius")):
+        return f"{target['celsius']:g} °C".replace(".", ",")
+    if mode in ("reduced", "comfort"):
+        return "Eco" if mode == "reduced" else "Komfort"
+    return None
+
+
 def activation_review(cfg, uid, name, revision):
     with api.session(cfg) as call:
         states, fields, summer = activation_snapshot(call, uid, name, revision)
     devices = []
     for state in states.values():
         plan = state["plan"]
+        changes = [k for k in DAYS if k in fields and plan[k] != fields[k]]
         devices.append(
             {
                 "name": state["name"],
                 "comfort": plan["comfort"],
                 "reduced": plan["reduced"],
-                "changes": [k for k in DAYS if k in fields and plan[k] != fields[k]],
+                "changes": changes,
+                "previous": {k: plan[k] for k in changes},
+                "adaptive": plan["adaptive"],
+                "target": target_label(state["target"])
+                if "temperature" in fields
+                else None,
                 "summer": summer_period(
                     {"mode": "summerPeriod", "summerPeriod": state["summer"]}
                 )
@@ -220,6 +250,45 @@ def activation_review(cfg, uid, name, revision):
             }
         )
     return states, {"fields": fields, "summer": summer, "devices": devices}
+
+
+def activation_status(after, expected, fields, summer):
+    """Return stale only when every observed value is old or requested."""
+    if after.keys() != expected.keys():
+        return "conflict"
+    stale = False
+    for key, state in after.items():
+        old = expected[key]
+        plan = state["plan"]
+        if state["holidays"] != old["holidays"] or any(
+            plan[k] != old["plan"][k] for k in ("adaptive", "comfort", "reduced")
+        ):
+            return "conflict"
+        for day in DAYS:
+            if plan[day] != fields.get(day, old["plan"][day]):
+                if plan[day] != old["plan"][day]:
+                    return "conflict"
+                stale = True
+        if "temperature" in fields:
+            target = state["target"] or {}
+            if (
+                target.get("mode") != "temperature"
+                or target.get("celsius") != fields["temperature"]
+            ):
+                if state["target"] != old["target"]:
+                    return "conflict"
+                stale = True
+        if summer is None:
+            if state["summer"] != old["summer"]:
+                return "conflict"
+        elif (
+            summer_period({"mode": "summerPeriod", "summerPeriod": state["summer"]})
+            != summer
+        ):
+            if state["summer"] != old["summer"]:
+                return "conflict"
+            stale = True
+    return "stale" if stale else "verified"
 
 
 def activate(cfg, uid, name, revision, expected):
@@ -233,36 +302,18 @@ def activate(cfg, uid, name, revision, expected):
                 {"triggerEvent": True},
                 post=True,
             )
-            after, _, _ = activation_snapshot(call, uid, name, revision)
-            for k, state in after.items():
-                if "temperature" in fields:
-                    target = state.get("target") or {}
-                    if (
-                        target.get("mode") != "temperature"
-                        or target.get("celsius") != fields["temperature"]
-                    ):
-                        return False
-                elif any(state["plan"][d] != fields[d] for d in DAYS):
-                    return False
-                if (
-                    any(
-                        state["plan"][v] != expected[k]["plan"][v]
-                        for v in ("adaptive", "comfort", "reduced")
-                    )
-                    or state["holidays"] != expected[k]["holidays"]
-                ):
-                    return False
-                if summer:
-                    if (
-                        summer_period(
-                            {"mode": "summerPeriod", "summerPeriod": state["summer"]}
-                        )
-                        != summer
-                    ):
-                        return False
-                elif state["summer"] != expected[k]["summer"]:
-                    return False
-            return True
+            # Never repeat the activation, including on a failed POST.
+            for delay in (0, 0.4, 1.0):
+                if delay:
+                    sleep(delay)
+                try:
+                    after, _, _ = activation_snapshot(call, uid, name, revision)
+                except (OSError, http.client.HTTPException):
+                    continue
+                status = activation_status(after, expected, fields, summer)
+                if status != "stale":
+                    return status == "verified"
+            return False
         except api.ERRORS:
             raise api.Problem("verification") from None
 
@@ -359,6 +410,9 @@ async def handle(hass, user, msg):
             }
         if op == "plug_read":
             return await run(plugs.inspect, cfg, uid, name)
+        if op == "template_compare":
+            _, summary = await run(activation_review, cfg, uid, name, msg["revision"])
+            return summary
         if op == "window_read":
             return await run(windows.inspect, cfg, uid, name)
         if op == "read":
@@ -443,6 +497,7 @@ async def handle(hass, user, msg):
                 "read",
                 "templates",
                 "template",
+                "template_compare",
                 "review",
                 "commit",
                 "template_review",

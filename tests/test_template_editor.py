@@ -90,7 +90,7 @@ class Editing(unittest.IsolatedAsyncioTestCase):
 
     async def test_companion_preserved(self):
         old = deepcopy(self.raw["template"]["interfaces"])
-        self.assertTrue((await self.op("template"))["limited"])
+        self.assertFalse((await self.op("template"))["limited"])
         ticket = await self.review()
         await self.op("template_commit", ticket=ticket, confirm=True)
         self.assertEqual(set(self.writes[0]), {"interfaces", "timer"})
@@ -207,7 +207,7 @@ class Editing(unittest.IsolatedAsyncioTestCase):
             self.raw["template"]["interfaces"]["thermostatInterface"], expected
         )
         self.assertEqual(set(self.writes[0]), {"interfaces", "timer"})
-        self.assertTrue((await self.op("template"))["limited"])
+        self.assertFalse((await self.op("template"))["limited"])
 
     async def test_holiday_action_stays_blocked(self):
         self.raw["applyType"].append("thermostatHoliday")
@@ -226,6 +226,166 @@ class Editing(unittest.IsolatedAsyncioTestCase):
     async def activation(self):
         rev = (await self.op("template"))["revision"]
         return await self.op("activate_review", revision=rev)
+
+    async def compare(self):
+        rev = (await self.op("template"))["revision"]
+        return await self.op("template_compare", revision=rev)
+
+    async def test_comparison_has_no_ticket_and_preserves_pending_approval(self):
+        self.raw["template"]["timer"] = unit(plan(mon="-", fri="08:00-11:00"))["timer"]
+        report = await self.compare()
+        self.assertNotIn("ticket", report)
+        self.assertFalse(self.hass.data[test_panel.panel.PENDING])
+        self.assertEqual(
+            report["devices"][0]["previous"], {"mon": "05:30-08:00", "fri": "-"}
+        )
+        self.assertEqual(report["fields"]["fri"], "08:00-11:00")
+        self.assertNotIn("test 1", str(report))
+        ticket = await self.review()
+        await self.compare()
+        self.assertEqual(
+            self.hass.data[test_panel.panel.PENDING][("a", "entry")][0], ticket
+        )
+        self.assertEqual(self.activations, 0)
+        self.assertFalse(self.writes)
+
+    async def test_compare_always_refreshes_and_rejects_stale_preview(self):
+        rev = (await self.op("template"))["revision"]
+        first = await self.op("template_compare", revision=rev)
+        self.assertFalse(first["devices"][0]["changes"])
+        self.realistic_unit["timer"] = unit(plan(sat="08:00-09:00"))["timer"]
+        second = await self.op("template_compare", revision=rev)
+        self.assertEqual(second["devices"][0]["previous"], {"sat": "08:00-09:00"})
+        self.raw["name"] = "New"
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.op("template_compare", revision=rev)
+        self.assertEqual(self.activations, 0)
+        self.assertFalse(self.writes)
+
+    async def test_fixed_comparison_uses_only_explicit_target(self):
+        self.raw = templates.fixed_body("Test", {"test 1": "Test"}, 18)
+        self.raw.update(UID="test 1", applyType=[templates.TEMP])
+        self.raw["template"]["isAutoCreated"] = False
+        h = self.realistic_unit["interfaces"]["thermostatInterface"]
+        for value, label in [
+            ({"mode": "temperature", "celsius": 20.5}, "20,5 °C"),
+            ({"mode": "comfort"}, "Komfort"),
+            ({"mode": "reduced"}, "Eco"),
+            ({"mode": "unknown", "celsius": 20}, None),
+        ]:
+            h["setPointTemperature"] = value
+            result = await self.compare()
+            self.assertEqual(result["devices"][0]["target"], label)
+            self.assertEqual(result["fields"], {"temperature": 18})
+        self.assertFalse(self.writes)
+
+    async def test_duplicate_unit_id_blocks_activation_after_review(self):
+        approval = await self.activation()
+        original = api.session(None).__enter__()
+
+        def duplicate(path, *args, **kwargs):
+            if path == "overview/units":
+                return [unit(plan()), unit(plan())]
+            return original(path, *args, **kwargs)
+
+        with patch.object(api, "session", return_value=nullcontext(duplicate)):
+            with self.assertRaises(templates.TemplateError):
+                await self.op("template")
+            with self.assertRaises(templates.TemplateError):
+                await self.op(
+                    "activate_commit", ticket=approval["ticket"], confirm=True
+                )
+        self.assertEqual(self.activations, 0)
+
+    async def test_ambiguous_names_block_combined_template(self):
+        self.raw["template"]["memberUnitUids"].append("test 2")
+        original = api.session(None).__enter__()
+
+        def ambiguous(path, *args, **kwargs):
+            if path == "overview/units":
+                return [unit(plan()), dict(unit(plan()), UID="test 2", name=" TEST ")]
+            return original(path, *args, **kwargs)
+
+        with patch.object(api, "session", return_value=nullcontext(ambiguous)):
+            result = await self.op("template")
+            self.assertTrue(result["limited"])
+            self.assertEqual(result["edit_reason"], "members")
+            self.assertNotIn("editable", result)
+            with self.assertRaises(templates.TemplateError):
+                await self.op("template_compare", revision="obsolete")
+        self.assertEqual(self.activations, 0)
+
+    async def test_combined_invalid_summer_stays_blocked(self):
+        h = self.raw["template"]["interfaces"]["thermostatInterface"]
+        h["summerPeriod"] = {"enabled": True, "startTime": 0, "endTime": 0}
+        result = await self.op("template")
+        self.assertTrue(result["limited"])
+        self.assertNotIn("editable", result)
+        with self.assertRaises(api.Problem):
+            await self.op("template_compare", revision="obsolete")
+        self.assertEqual(self.activations, 0)
+
+    async def test_activation_waits_only_for_reads(self):
+        self.raw["template"]["timer"] = unit(plan(fri="10:00-12:00"))["timer"]
+        r = await self.activation()
+        original = api.session(None).__enter__()
+        reads = []
+
+        def delayed(path, body=None, *, post=False):
+            if self.activations and path.startswith("configuration/units/"):
+                reads.append(path)
+                if len(reads) == 1:
+                    raise TimeoutError
+                if len(reads) == 3:
+                    self.realistic_unit["timer"] = deepcopy(
+                        self.raw["template"]["timer"]
+                    )
+            return original(path, body, post=post)
+
+        with (
+            patch.object(api, "session", return_value=nullcontext(delayed)),
+            patch.object(test_panel.panel, "sleep"),
+        ):
+            result = await self.op("activate_commit", ticket=r["ticket"], confirm=True)
+        self.assertTrue(result["verified"])
+        self.assertEqual(len(reads), 3)
+        self.assertEqual(self.activations, 1)
+
+    async def test_activation_conflicting_readback_is_final(self):
+        r = await self.activation()
+        original = api.session(None).__enter__()
+
+        def changed(path, body=None, *, post=False):
+            result = original(path, body, post=post)
+            if post:
+                self.realistic_unit["timer"] = unit(plan(tue="06:00-07:00"))["timer"]
+            return result
+
+        with (
+            patch.object(api, "session", return_value=nullcontext(changed)),
+            patch.object(test_panel.panel, "sleep") as pause,
+        ):
+            result = await self.op("activate_commit", ticket=r["ticket"], confirm=True)
+        self.assertFalse(result["verified"])
+        pause.assert_not_called()
+        self.assertEqual(self.activations, 1)
+
+    async def test_activation_failed_post_is_never_retried(self):
+        r = await self.activation()
+        original = api.session(None).__enter__()
+
+        def uncertain(path, body=None, *, post=False):
+            result = original(path, body, post=post)
+            if post:
+                raise TimeoutError
+            return result
+
+        with (
+            patch.object(api, "session", return_value=nullcontext(uncertain)),
+            self.assertRaisesRegex(api.Problem, "verification"),
+        ):
+            await self.op("activate_commit", ticket=r["ticket"], confirm=True)
+        self.assertEqual(self.activations, 1)
 
     async def test_activation(self):
         r = await self.activation()

@@ -1,5 +1,12 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.0 · Prüfversion
+
+- **Mit Reglern vergleichen** zeigt je Regler, welche Wochentage und Sommerzeiten eine Vorlage ändern würde. Bei einer Festtemperatur zeigt der Vergleich den aktuellen Sollwert, sofern die Box ihn eindeutig meldet.
+- Das Panel kennzeichnet geprüfte Kombinationen aus Wochenplan und Sommerbetrieb als vollständig lesbar. Der bisherige Einrichtungsdialog behält seinen engeren Funktionsumfang.
+- Bei doppelten Gerätekennungen, mehrdeutigen Reglernamen oder ungültigen Sommerzeiträumen bleibt die betroffene Vorlage im Panel vor Änderungen geschützt.
+- Vor der Aktivierung werden Vorlage und Regler erneut geprüft. Bei verzögerten Antworten liest die Integration höchstens zweimal nach. Sie wiederholt den Schaltbefehl nie automatisch. Unerwartete Änderungen am Wochenplan verhindern auch bei Festtemperaturvorlagen eine Erfolgsbestätigung.
+
 ## 0.8.2 · Prüfversion
 
 - Bei ausgeschalteter Abschaltautomatik dürfen Wattgrenze und Dauer in der Geräteantwort fehlen. Zum Aktivieren müssen beide Werte eingegeben und bestätigt werden. Ungültige Eingaben bleiben beim Wechsel der Regel gesperrt.

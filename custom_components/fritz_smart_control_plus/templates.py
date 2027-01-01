@@ -40,8 +40,10 @@ def catalog(cfg):
 
 
 def targets(call, ids):
-    ensure(ids and len(set(ids)) == len(ids))
-    available = {u["UID"]: u["name"] for u in call("overview/units") if api.eligible(u)}
+    ensure(isinstance(ids, list) and ids and len(set(ids)) == len(ids))
+    rows = call("overview/units")
+    ensure(len({u["UID"] for u in rows}) == len(rows), "members")
+    available = {u["UID"]: u["name"] for u in rows if api.eligible(u)}
     if any(uid not in available for uid in ids):
         raise api.Problem("changed")
     return {uid: available[uid] for uid in ids}
