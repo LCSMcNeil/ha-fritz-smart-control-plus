@@ -42,6 +42,11 @@ Die folgenden Prüfungen fanden mit echten Geräten an einer FRITZ!Box 6660 Cabl
 
 Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibtests und reale Vorschauen vor. Eine erfolgreich erzeugte Vorschau ersetzt keine bestätigte Änderung. Beim Heizplan wurde die gespeicherte Konfiguration geprüft; eine physische Ventilbewegung war nicht Gegenstand dieses Tests.
 
+### Offener Kompatibilitätsfehler vor 1.0
+
+- FRITZ!Smart Energy 200, Firmware 04.32: Die tägliche Zeitschaltung lässt sich speichern und zurücklesen. Beim anschließenden Deaktivieren meldet die Box den Modus `disabled`, liefert aber weiterhin ein nicht leeres Feld `daily`. Die Integration meldet daraufhin `timerInfo.status = additional`, `mode = disabled`, `fields = ["daily"]`, und bietet keine Timerbearbeitung mehr an. Der Schaltzustand blieb eingeschaltet, die Abschaltautomatik deaktiviert und beide Bediensperren offen. Die ursprüngliche Rohkonfiguration konnte so nicht vollständig wiederhergestellt werden.
+- Vor 1.0 die Behandlung solcher gespeicherten, inaktiven Tageszeiten im Parser und bei der Rückleseprüfung untersuchen. Bekannte inaktive Werte dürfen nur nach strenger Strukturprüfung akzeptiert werden. Unbekannte oder aktive Zusatzfunktionen müssen weiterhin gesperrt bleiben. Regressionstest für täglicher Timer → deaktiviert mit verbleibendem Tagesfeld ergänzen. Anschließend die Wiederherstellung sowie Wechsel zwischen weiteren Timermodi an echter Hardware prüfen.
+
 ## Freigabe und Katalog
 
 - [ ] Praxistests dokumentieren und offene Fehler bewerten.
