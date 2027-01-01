@@ -107,7 +107,10 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         if self.effect == "ignore":
             return
         if "timer" in body:
-            self.unit["timer"] = body["timer"]
+            previous = self.unit["timer"]
+            self.unit["timer"] = deepcopy(body["timer"])
+            if self.effect == "retain_daily":
+                self.unit["timer"]["daily"] = previous["daily"]
         else:
             self.relay.update(body["interfaces"]["onOffInterface"])
             if self.effect == "relay":
@@ -533,6 +536,71 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
                     }
                 )
         self.assertEqual(len(self.writes), 2)
+
+    async def test_retained_daily_after_disabling(self):
+        daily = {"turnOn": {"time": 0}, "turnOff": {"time": 1439}}
+        self.unit["timer"] = {"timerMode": "daily", "daily": daily}
+        self.effect = "retain_daily"
+        disabled = {"timerMode": "disabled"}
+        result = await self.commit(await self.review(timer=disabled))
+        self.assertEqual(self.unit["timer"]["daily"], daily)
+        self.assertEqual(result["timer"], disabled)
+        self.assertIsNone(result["timerInfo"])
+        self.assertEqual(self.writes, [{"timer": disabled}])
+        self.effect = "normal"
+        target = {
+            "timerMode": "daily",
+            "daily": {"turnOn": {"time": 420}, "turnOff": {"time": 960}},
+        }
+        self.assertEqual(
+            (await self.commit(await self.review(timer=target)))["timer"], target
+        )
+        self.assertEqual(self.writes[-1], {"timer": target})
+
+    async def test_retained_daily_read_only_and_revision(self):
+        current = self.unit["timer"]
+        current["daily"] = {"turnOn": {"time": 1420}, "turnOff": {"time": 10}}
+        preview = await self.review(
+            timer={
+                "timerMode": "countdown",
+                "countdown": {"mode": "turnOff", "time": 10},
+            }
+        )
+        current["daily"]["turnOff"]["time"] = 20
+        with self.assertRaises(api.Problem):
+            await self.commit(preview)
+        with self.assertRaises(api.Problem):
+            plugs.timer({"timerMode": "disabled", "daily": current["daily"]})
+        self.assertFalse(self.writes)
+
+    async def test_retained_daily_malformed_or_conflicting_stays_locked(self):
+        current = self.unit["timer"]
+        daily = {"turnOn": {"time": 1}, "turnOff": {"time": 2}}
+        for value in (
+            None,
+            [],
+            {"turnOn": {"time": 1}},
+            dict(daily, extra=True),
+            dict(daily, turnOn={"time": 1, "other": 0}),
+            *(dict(daily, turnOff={"time": v}) for v in (1, False, 1.5, -1, 1440, "5")),
+        ):
+            with self.subTest(value=value):
+                current["daily"] = value
+                report = await self.op("plug_read")
+                self.assertIsNone(report["timer"])
+                self.assertEqual(report["timerInfo"]["fields"], ["daily"])
+        current["daily"] = daily
+        current.update(timerMode="countdown", countdown={"mode": "turnOff", "time": 30})
+        report = await self.op("plug_read")
+        self.assertIsNone(report["timer"])
+        self.assertEqual(report["timerInfo"]["fields"], ["daily"])
+        current.update(timerMode="disabled", countdown={}, other=True)
+        report = await self.op("plug_read")
+        self.assertIsNone(report["timer"])
+        self.assertEqual(report["timerInfo"]["fields"], ["other"])
+        with self.assertRaises(api.Problem):
+            await self.review(timer={"timerMode": "disabled"})
+        self.assertFalse(self.writes)
 
     async def test_disabled_solar_location_is_read_only_metadata(self):
         solar = self.unit["timer"]["astronomic"]

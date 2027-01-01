@@ -1,6 +1,6 @@
 # Vorbereitung der Version 1.0
 
-Stand: 0.9.4. Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+Stand: 0.9.5. Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
 
 ## Projekt und Validierung
 
@@ -42,10 +42,11 @@ Die folgenden Prüfungen fanden mit echten Geräten an einer FRITZ!Box 6660 Cabl
 
 Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibtests und reale Vorschauen vor. Eine erfolgreich erzeugte Vorschau ersetzt keine bestätigte Änderung. Beim Heizplan wurde die gespeicherte Konfiguration geprüft; eine physische Ventilbewegung war nicht Gegenstand dieses Tests.
 
-### Offener Kompatibilitätsfehler vor 1.0
+### Gespeicherte Tageszeiten bei deaktiviertem Timer
 
-- FRITZ!Smart Energy 200, Firmware 04.32: Die tägliche Zeitschaltung lässt sich speichern und zurücklesen. Beim anschließenden Deaktivieren meldet die Box den Modus `disabled`, liefert aber weiterhin ein nicht leeres Feld `daily`. Die Integration meldet daraufhin `timerInfo.status = additional`, `mode = disabled`, `fields = ["daily"]`, und bietet keine Timerbearbeitung mehr an. Der Schaltzustand blieb eingeschaltet, die Abschaltautomatik deaktiviert und beide Bediensperren offen. Die ursprüngliche Rohkonfiguration konnte so nicht vollständig wiederhergestellt werden.
-- Vor 1.0 die Behandlung solcher gespeicherten, inaktiven Tageszeiten im Parser und bei der Rückleseprüfung untersuchen. Bekannte inaktive Werte dürfen nur nach strenger Strukturprüfung akzeptiert werden. Unbekannte oder aktive Zusatzfunktionen müssen weiterhin gesperrt bleiben. Regressionstest für täglicher Timer → deaktiviert mit verbleibendem Tagesfeld ergänzen. Anschließend die Wiederherstellung sowie Wechsel zwischen weiteren Timermodi an echter Hardware prüfen.
+- Bei der FRITZ!Smart Energy 200 mit Firmware 04.32 blieb nach dem Abschalten ein Feld `daily` im Modus `disabled` erhalten. Version 0.9.4 sperrte daraufhin die Timerbearbeitung.
+- [x] 0.9.5 prüft gespeicherte Tageszeiten im deaktivierten Modus mit denselben Regeln wie aktive Tageszeiten. Tests decken das Abschalten, erneute Bearbeiten, zwischenzeitliche Änderungen und ungültige Kombinationen ab.
+- [ ] An echter Hardware prüfen, ob die gespeicherten Werte diesem Format entsprechen und der Timer nach dem Abschalten wieder bearbeitet werden kann. Weitere Wechsel zwischen den Timermodi bleiben zu prüfen.
 
 ## Freigabe und Katalog
 

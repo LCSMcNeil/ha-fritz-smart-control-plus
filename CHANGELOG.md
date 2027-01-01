@@ -1,5 +1,10 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.5 · Prüfversion
+
+- Die Timerbearbeitung bleibt verfügbar, wenn die Box bei deaktivierter Zeitschaltung ein gültiges Paar aus täglicher Ein- und Ausschaltzeit speichert. Die Prüfung berücksichtigt auch Änderungen dieser Zeiten zwischen Vorschau und Bestätigung.
+- Unbekannte Zusatzfelder, unvollständige Tageszeiten und Kombinationen mit anderen aktiven Timermodi bleiben gesperrt.
+
 ## 0.9.4 · Prüfversion
 
 - Beim Laden von Geräteansichten bleibt der Wechsel zwischen Bereichen möglich. Verspätete Antworten und Fehler verlassen die aktuell gewählte Ansicht unverändert. Die Navigation bleibt bei Prüfungen und Schreibvorgängen gesperrt.

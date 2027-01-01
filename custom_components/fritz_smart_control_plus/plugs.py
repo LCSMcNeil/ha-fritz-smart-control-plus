@@ -84,10 +84,10 @@ def timer_info(data):
         return {"status": "unsupported", "mode": mode}
     extra = []
     for key in data:
-        if key in ("timerMode", mode):
+        if key == "timerMode" or (mode != "disabled" and key == mode):
             continue
         try:
-            timer({"timerMode": "disabled", key: data[key]}, reading=True)
+            check_inactive(mode, key, data[key])
         except api.Problem:
             extra.append(key if key in EMPTY else "other")
     return {
@@ -148,6 +148,29 @@ def inactive_solar(value):
     )
 
 
+def daily_schedule(daily):
+    require(isinstance(daily, dict) and set(daily) == {"turnOn", "turnOff"})
+    for event in daily.values():
+        require(isinstance(event, dict) and set(event) == {"time"})
+        require(type(event["time"]) is int and 0 <= event["time"] < 1440)
+    require(daily["turnOn"] != daily["turnOff"])
+    return {k: dict(v) for k, v in daily.items()}
+
+
+def check_inactive(mode, key, value):
+    """Validate metadata on reads only. The revision still covers the raw timer."""
+    require(key in EMPTY)
+    if key == "astronomic" and inactive_solar(value):
+        return
+    if key != "weekly" and value == {}:
+        return
+    if mode == "disabled" and key == "daily":
+        daily_schedule(value)
+        return
+    # Reject numeric 0 instead of False, even in nested disabled fields.
+    require(json.dumps(value, sort_keys=True) == json.dumps(EMPTY[key], sort_keys=True))
+
+
 def timer(data, *, reading=False):
     """Accept only pure switching schedules. Preserve other modes in the box."""
     require(isinstance(data, dict))
@@ -157,23 +180,10 @@ def timer(data, *, reading=False):
     for key, value in data.items():
         if key == "timerMode" or (mode != "disabled" and key == mode):
             continue
-        require(reading and key in EMPTY)
-        if key == "astronomic" and inactive_solar(value):
-            continue
-        if key != "weekly" and value == {}:
-            continue
-        # Reject numeric 0 instead of False, even in nested disabled fields.
-        require(
-            json.dumps(value, sort_keys=True) == json.dumps(EMPTY[key], sort_keys=True)
-        )
+        require(reading)
+        check_inactive(mode, key, value)
     if mode == "daily":
-        daily = data.get(mode)
-        require(isinstance(daily, dict) and set(daily) == {"turnOn", "turnOff"})
-        for event in daily.values():
-            require(isinstance(event, dict) and set(event) == {"time"})
-            require(type(event["time"]) is int and 0 <= event["time"] < 1440)
-        require(daily["turnOn"] != daily["turnOff"])
-        result[mode] = {k: dict(v) for k, v in daily.items()}
+        result[mode] = daily_schedule(data.get(mode))
     if mode == "rhythmic":
         rhythm = data.get(mode)
         require(isinstance(rhythm, dict) and set(rhythm) == {"onTime", "offTime"})
