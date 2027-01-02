@@ -111,6 +111,9 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             self.unit["timer"] = deepcopy(body["timer"])
             if self.effect == "retain_plans":
                 self.unit["timer"] = {**previous, **self.unit["timer"]}
+                for key in ("countdown", "rhythmic"):
+                    if key not in body["timer"]:
+                        self.unit["timer"][key] = {}
             if self.effect == "retain_daily":
                 self.unit["timer"]["daily"] = previous["daily"]
         else:
@@ -582,7 +585,12 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         previous = disabled
         week = {"timerMode": "weekly", "weekly": weekly}
         day = {"timerMode": "daily", "daily": daily}
-        for desired in (week, disabled, day, week, day, disabled):
+        countdown = {"timerMode": "countdown", "countdown": {"mode": "turnOff", "time": 720}}
+        interval = {"timerMode": "rhythmic", "rhythmic": {"onTime": 720, "offTime": 720}}
+        for desired in (
+            week, disabled, day, week, day, disabled,
+            countdown, disabled, interval, disabled,
+        ):
             self.writes.clear()
             review = await self.review(timer=desired)
             self.assertEqual(review["before"], {"timer": previous})
@@ -594,8 +602,55 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.unit["timer"]["weekly"], weekly)
             self.assertEqual(saved["timer"], desired)
             self.assertIsNone(saved["timerInfo"])
+            self.assertEqual(
+                saved["retainedPlans"], [k for k in ("daily", "weekly") if k not in desired]
+            )
             self.assertEqual((await self.op("plug_read"))["timer"], desired)
             previous = desired
+
+    async def test_duration_modes_keep_inactive_times_read_only(self):
+        plans = {
+            "daily": {"turnOn": {"time": 1}, "turnOff": {"time": 2}},
+            "weekly": [{"time": 3, "onOff": True}, {"time": 4, "onOff": False}],
+        }
+        for mode, value in (
+            ("countdown", {"time": 30, "mode": "turnOn"}),
+            ("rhythmic", {"onTime": 5, "offTime": 10}),
+        ):
+            target = {"timerMode": mode, mode: value}
+            for key, plan in plans.items():
+                with self.subTest(mode=mode, key=key):
+                    self.unit["timer"] = {"timerMode": "disabled", **plans}
+                    with self.assertRaises(api.Problem):
+                        await self.review(timer={**target, key: plan})
+                    self.unit["timer"].update(target)
+                    preview = await self.review(timer={"timerMode": "disabled"})
+                    self.unit["timer"][key] = deepcopy(plugs.EMPTY[key])
+                    with self.assertRaisesRegex(api.Problem, "changed"):
+                        await self.commit(preview)
+        self.assertFalse(self.writes)
+
+    async def test_duration_modes_reject_invalid_or_conflicting_metadata(self):
+        countdown = {"time": 5, "mode": "turnOff"}
+        interval = {"onTime": 20, "offTime": 10}
+        for mode, value, conflict in (
+            ("countdown", countdown, {"rhythmic": interval}),
+            ("rhythmic", interval, {"countdown": countdown}),
+        ):
+            for extra in (
+                {"daily": {"turnOn": {"time": 1}}},
+                {"weekly": [{"time": 0, "onOff": True}]},
+                {"other": True},
+                conflict,
+            ):
+                with self.subTest(mode=mode, extra=extra):
+                    self.unit["timer"] = {"timerMode": mode, mode: value, **extra}
+                    report = await self.op("plug_read")
+                    self.assertIsNone(report["timer"])
+                    self.assertEqual(report["timerInfo"]["fields"], list(extra))
+                    with self.assertRaises(api.Problem):
+                        await self.review(timer={"timerMode": "disabled"})
+        self.assertFalse(self.writes)
 
     async def test_retained_weekly_is_read_only_and_revision_bound(self):
         events = [{"time": 15, "onOff": False}, {"time": 10079, "onOff": True}]
@@ -691,11 +746,7 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(report["timer"])
                 self.assertEqual(report["timerInfo"]["fields"], ["daily"])
         current["daily"] = daily
-        current.update(timerMode="countdown", countdown={"mode": "turnOff", "time": 30})
-        report = await self.op("plug_read")
-        self.assertIsNone(report["timer"])
-        self.assertEqual(report["timerInfo"]["fields"], ["daily"])
-        current.update(timerMode="disabled", countdown={}, other=True)
+        current.update(other=True)
         report = await self.op("plug_read")
         self.assertIsNone(report["timer"])
         self.assertEqual(report["timerInfo"]["fields"], ["other"])

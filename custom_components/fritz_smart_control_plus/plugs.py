@@ -87,7 +87,7 @@ def timer_info(data):
         if key == "timerMode" or (mode != "disabled" and key == mode):
             continue
         try:
-            check_inactive(mode, key, data[key])
+            check_inactive(key, data[key])
         except api.Problem:
             extra.append(key if key in EMPTY else "other")
     return {
@@ -176,7 +176,7 @@ def weekly_schedule(events):
     return [dict(e) for e in ordered]
 
 
-def check_inactive(mode, key, value):
+def check_inactive(key, value):
     """Validate metadata on reads only. The revision still covers the raw timer."""
     require(key in EMPTY)
     if key == "astronomic" and inactive_solar(value):
@@ -185,10 +185,10 @@ def check_inactive(mode, key, value):
         return
     # FRITZ!OS can retain both sets of times when switching or disabling
     # schedules. Only accept complete, independently valid inactive plans.
-    if mode in ("disabled", "weekly") and key == "daily":
+    if key == "daily":
         daily_schedule(value)
         return
-    if mode in ("disabled", "daily") and key == "weekly" and value != []:
+    if key == "weekly" and value != []:
         weekly_schedule(value)
         return
     # Reject numeric 0 instead of False, even in nested disabled fields.
@@ -205,7 +205,7 @@ def timer(data, *, reading=False):
         if key == "timerMode" or (mode != "disabled" and key == mode):
             continue
         require(reading)
-        check_inactive(mode, key, value)
+        check_inactive(key, value)
     if mode == "daily":
         result[mode] = daily_schedule(data.get(mode))
     if mode == "rhythmic":
@@ -447,6 +447,10 @@ def read(call, uid, name):
         "reason": reason,
         "active": active,
         "timer": schedule,
+        "retainedPlans": [
+            key for key in ("daily", "weekly")
+            if schedule is not None and key != schedule["timerMode"] and raw_timer.get(key)
+        ],
         "timerInfo": timer_info(unit.get("timer")) if schedule is None else None,
         "revision": windows.revision(guard),
         "switchGuard": windows.revision(

@@ -1,5 +1,10 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.8 · Prüfversion
+
+- Bei Countdown und Intervall bleiben gültige Tages- und Wochenzeiten der Box lesbar. Die Integration meldet die Namen der gespeicherten Pläne und übermittelt beim Speichern nur die gewählte Regel.
+- Tests prüfen das erneute Abschalten, Änderungen zwischen Vorschau und Bestätigung sowie die Sperre bei ungültigen Plänen oder gleichzeitig gemeldeten Countdown- und Intervallregeln.
+
 ## 0.9.7 · Prüfversion
 
 - Bei deaktivierter Zeitschaltung und beim Wechsel zwischen Tages- und Wochenplan darf die Box gültige Zeiten beider Pläne behalten. Die Integration prüft beide und übermittelt nur den gewählten Modus mit seinen aktiven Zeiten.

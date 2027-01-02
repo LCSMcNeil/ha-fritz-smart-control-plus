@@ -1,6 +1,6 @@
 # Vorbereitung der Version 1.0
 
-Stand: 0.9.7 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+Stand: 0.9.8 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
 
 ## Projekt und Validierung
 
@@ -49,7 +49,9 @@ Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibt
 - [x] Mit 0.9.5 an der FRITZ!Smart Energy 200 (04.32) die Tageszeiten gespeichert, den Timer deaktiviert und die erneute Bearbeitbarkeit geprüft. Der Ausgangszustand einschließlich Revision wurde wiederhergestellt.
 - [x] Nachkontrolle mit 0.9.5 über das Panel-Protokoll. Die deaktivierte Zeitschaltung ist lesbar und bearbeitbar. Der Vergleich der Testvorlage mit dem FRITZ!Smart Thermo 302 zeigt keine Abweichung bei den sieben Wochentagen und beim Sommerbetrieb.
 - [x] 0.9.6 auf einer FRITZ!Smart Energy 200 (04.32) nachgestellt. Beim Wechsel zum Wochenplan meldete die Box zusätzlich Tageszeiten. Nach dem manuellen Abschalten meldete sie weiterhin Wochenzeiten. Die vorherige Version konnte beide Antworten nicht bestätigen. Das Relais blieb eingeschaltet.
-- [ ] 0.9.7 an echter Hardware prüfen. Zuerst bei ausgeschalteter Zeitschaltung die gespeicherten Zeiten einlesen und eine Vorschau ohne Speichern prüfen. Anschließend in einem gesonderten Test den Wochenplan speichern, deaktivieren und den Stand der Box kontrollieren.
+- [x] 0.9.7 auf der FRITZ!Smart Energy 200 geprüft. Bei ausgeschalteter Zeitschaltung die gespeicherten Zeiten eingelesen, den Wochenplan geprüft, gespeichert und wieder deaktiviert. Die abschließende Revision entsprach dem Ausgangsstand. Das Relais blieb eingeschaltet.
+- [x] 0.9.7 am Einzelregler geprüft. Den Sommerzeitraum um einen Tag verschoben und über die Wochenvorlage wiederhergestellt. Alle sieben Tage, der Sommerbetrieb und die Revision entsprachen dem Ausgangsstand.
+- [ ] 0.9.8 mit gespeicherten Tages- und Wochenzeiten prüfen. Countdown und Intervall einzeln speichern, zurücklesen und jeweils wieder deaktivieren. Den Schaltzustand und die Revision mit dem Ausgangsstand vergleichen.
 - [ ] Weitere Wechsel zwischen den Timermodi an einer geeigneten Testlast prüfen. Die automatisierten Tests für 0.9.6 simulieren alle 20 gerichteten Wechsel und fünf unveränderte Eingaben. Sie können nicht nachweisen, welche inaktiven Felder die jeweilige Firmware beibehält.
 
 ## Freigabe und Katalog
