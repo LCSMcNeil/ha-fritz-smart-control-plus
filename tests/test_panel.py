@@ -4,6 +4,7 @@ import asyncio
 import json
 import unittest
 from contextlib import nullcontext
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -37,7 +38,10 @@ class Panel(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(path, "configuration/units/test%201")
             if body is not None:
                 self.writes.append(body)
-                self.current = plan(adaptive=True)
+                change = body["interfaces"]["thermostatInterface"]
+                self.current = replace(
+                    self.current, adaptive=change["adaptiveHeatingModeEnabled"]
+                )
             data = unit(self.current)
             data["interfaces"]["thermostatInterface"]["adaptiveHeatingModeEnabled"] = (
                 self.current.adaptive
@@ -100,6 +104,26 @@ class Panel(unittest.IsolatedAsyncioTestCase):
                         "thermostatInterface": {"adaptiveHeatingModeEnabled": True}
                     }
                 }
+            ],
+        )
+
+    async def test_adaptive_off_and_back_on_preserves_schedule_and_temperatures(self):
+        self.current = plan(adaptive=True)
+        original = await self.op("read")
+        for enabled in (False, True):
+            before = await self.op("read")
+            draft = dict(original, adaptive=enabled)
+            preview = await self.op("review", base=before, draft=draft)
+            self.assertEqual(preview["before"], before)
+            self.assertEqual(preview["after"], draft)
+            result = await self.op("commit", ticket=preview["ticket"], confirm=True)
+            self.assertEqual(result, draft)
+            self.assertEqual(await self.op("read"), draft)
+        self.assertEqual(
+            self.writes,
+            [
+                {"interfaces": {"thermostatInterface": {"adaptiveHeatingModeEnabled": v}}}
+                for v in (False, True)
             ],
         )
 

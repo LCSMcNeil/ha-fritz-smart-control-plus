@@ -305,6 +305,28 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["ready"])
         self.assertEqual(len(self.writes), 1)
 
+    async def test_five_minute_boost_ends_only_when_box_reports_it(self):
+        initial = await self.op("read")
+        draft = {"boost": {"minutes": 5}}
+        preview = await self.review(draft)
+        with patch.object(regulator.time, "time", return_value=1800000000):
+            active = await self.commit(preview)
+        expected = {"enabled": True, "endTime": 1800000300}
+        self.assertEqual(active["current"]["boost"], expected)
+        with patch.object(regulator.time, "time", return_value=1800000301):
+            # A passed timestamp alone must never re-enable editing.
+            stale = await self.op("read")
+            self.assertFalse(stale["ready"])
+            self.assertEqual(stale["reason"], "boost")
+            with self.assertRaises(api.Problem):
+                await self.review(draft)
+            self.h["boost"] = {"enabled": False}
+            restored = await self.op("read")
+        self.assertEqual(restored, initial)
+        self.assertEqual(
+            self.writes, [{"interfaces": {"thermostatInterface": {"boost": expected}}}]
+        )
+
     async def test_intervention(self):
         for change in (
             {"isHolidayActive": True},

@@ -228,6 +228,16 @@ def test(browser, width, height):
     assert page.evaluate("regWrites") == 2
     assert "Boost aktiv" in page.locator("main").inner_text()
     assert page.locator('[data-a="editReg-boost"]').count() == 0
+    page.evaluate("""() => {
+        reg.ready = true;
+        reg.reason = "";
+        reg.current.boost = {enabled: false, endTime: null};
+    }""")
+    click("reload")
+    assert page.locator('[data-a="editReg-boost"]').is_enabled()
+    assert "Boost aktiv" not in page.locator("main").inner_text()
+    assert page.evaluate("regWrites") == 2
+    check()
     click("weekView")
     check()
     click("day-1")
