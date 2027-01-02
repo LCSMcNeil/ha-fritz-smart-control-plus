@@ -79,6 +79,8 @@ Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszu
 2. Vergleiche Regler und alle Namen. **Zuordnung speichern** ersetzt die Auswahl nach einer erneuten Prüfung. Bereits geöffnete Fenster können sofort Einfluss auf die Heizung haben.
 3. Die Integration liest das Ergebnis zurück. Bei unklarer Rückmeldung direkt in der Box prüfen. Es gibt keinen erneuten Schreibversuch.
 
+Im [Praxistest](docs/freigabe-1.0.md) blieb der Fenster-offen-Modus aktiv, bis der letzte offene Kontakt in der Auswahl des Reglers geschlossen war. Ein geöffnetes Fenster außerhalb dieser Auswahl löste den Modus an diesem Regler nicht aus.
+
 Die Auswahl stammt ausschließlich aus `windowOpenMode.externalAvailableSensors` der [FRITZ!OS-REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html). Bei unbekannten Feldern der Fenstererkennung, fehlenden oder mehrdeutigen Namen, nicht erreichbaren Kontakten oder einem Sonderbetrieb bleibt die Ansicht schreibgeschützt. Die Integration sendet nur `sensorMode` und bei externer Erkennung die vollständige Auswahl `externalSensorUids`. Der temporäre Fenster-offen-Modus, interne Empfindlichkeit, Heizzeiten, Vorlagen und Temperatursensoren werden nicht geschrieben.
 
 <!-- ha-marketplace:exclude-start -->

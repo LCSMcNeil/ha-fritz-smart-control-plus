@@ -132,6 +132,53 @@ class Windows(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
+    async def test_add_fourth_contact_and_restore_three(self):
+        for uid, name in (("c", "West"), ("d", "Ost")):
+            self.rows.append(dict(self.rows[1], UID=uid, name=name))
+        self.w.update(
+            sensorMode="external",
+            externalAvailableSensors=["d", "b", "c", "a"],
+            externalSensorUids=["a", "c", "d"],
+        )
+        original = await self.op("window_read")
+        self.assertEqual(original["selected"], [0, 2, 3])
+        self.assertEqual(original["current"]["names"], ["Nord", "West", "Ost"])
+        preview = await self.review([3, 0, 2, 1])
+        self.assertEqual(preview["before"], original["current"])
+        self.assertEqual(preview["after"]["names"], ["Nord", "Süd", "West", "Ost"])
+        self.assertFalse(self.writes)
+        added = await self.commit(preview)
+        self.assertEqual(added["current"], preview["after"])
+        self.assertEqual(added, await self.op("window_read"))
+        restored = await self.commit(await self.review(original["selected"]))
+        self.assertEqual(restored, original)
+        self.assertEqual(await self.op("window_read"), original)
+        self.assertEqual(
+            self.writes,
+            [
+                {"interfaces": {"thermostatInterface": {"windowOpenMode": {
+                    "sensorMode": "external", "externalSensorUids": selected,
+                }}}}
+                for selected in (["a", "b", "c", "d"], ["a", "c", "d"])
+            ],
+        )
+
+    async def test_open_window_blocks_pending_assignment_until_new_review(self):
+        self.w.update(sensorMode="external", externalSensorUids=["a"])
+        original = await self.op("window_read")
+        preview = await self.review()
+        self.w["enabled"] = True
+        self.assertEqual((await self.op("window_read"))["reason"], "state")
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.commit(preview)
+        self.w["enabled"] = False
+        self.assertEqual(await self.op("window_read"), original)
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.commit(preview)
+        self.assertFalse(self.writes)
+        self.assertEqual((await self.commit(await self.review()))["selected"], [0, 1])
+        self.assertEqual(len(self.writes), 1)
+
     async def test_bad_drafts(self):
         for draft in ([], [2], [-1], [0, 0], [True], ["a"], [0.0], ["other"]):
             with self.assertRaisesRegex(api.Problem, "invalid"):

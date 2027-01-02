@@ -65,6 +65,13 @@ Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibt
 - [x] 0.9.9 am FRITZ!Smart Thermo 302 geprüft. Den internen Offset von 0 auf +0,5 °C und wieder auf 0 °C gestellt. Danach eine FRITZ!Smart Energy 200 als externe Temperaturquelle ausgewählt und zum internen Sensor zurückgekehrt. Die Box bestätigte jeden Schritt. Wochenplan und Revision entsprachen nach beiden Tests dem Ausgangsstand. Geprüft wurde die Zuordnung. Die längerfristige Temperaturregelung mit der externen Quelle bleibt offen.
 - [x] 0.9.9 am gleichen Einzelregler geprüft. Zunächst einen zukünftigen Urlaubszeitraum und danach zwei getrennte Zeiträume vor und nach dem Sommerbetrieb gespeichert, ausgelesen und jeweils vollständig entfernt. Nach dem Löschen meldete die Box eine leere Urlaubsliste ohne Temperaturangabe. Sommerbetrieb, Wochenplan und Revision entsprachen dem Ausgangsstand. Der Wechsel in den aktiven Urlaubsmodus wurde nicht ausgelöst.
 
+### Fensterkontakte
+
+- [x] 0.9.9 am Einzelregler geprüft. Bei geschlossenen Fenstern einen vierten Kontakt hinzugefügt, alle vier Namen zurückgelesen und die ursprünglichen drei Kontakte wiederhergestellt. Die Fensteransicht einschließlich ihrer Revision, der Wochenplan und die angezeigten Reglereinstellungen entsprachen dem Ausgangsstand.
+- [x] Der Verlauf in Home Assistant zeigte nach der Wiederherstellung, dass der erste geöffnete zugeordnete Kontakt den Fenster-offen-Modus auslöste. Bei zwei gleichzeitig offenen Kontakten blieb der Modus aktiv, bis beide geschlossen waren. Ein weiterer offener Kontakt ohne Zuordnung zu diesem Regler hielt den Modus nicht aktiv.
+- [x] Beim gesonderten Öffnen und Schließen des vierten Kontakts reagierte der Regler, dem dieser Kontakt zugeordnet war. Der andere Regler blieb im normalen Betrieb. Geprüft wurde die Meldung der Fenstererkennung. Die tatsächliche Ventilstellung wurde dabei nicht gemessen.
+- [ ] Die separate Revision der Regleransicht wich nach dem Zurückstellen ab. In einer Simulation genügte es, die Reihenfolge derselben Kontakt-IDs zu ändern. Die Regleransicht berücksichtigt die Rohdaten, die Fensteransicht sortiert die Kontaktliste vor dem Vergleich. Die Ursache der Abweichung am Gerät ist offen.
+
 ## Freigabe und Katalog
 
 - [ ] Praxistests dokumentieren und offene Fehler bewerten.

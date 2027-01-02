@@ -24,7 +24,7 @@ const two="05:30-07:00, 17:00-21:30";
 const plan={mon:two,tue:"-",wed:two,thu:two,fri:"06:00-08:15",sat:"08:00-11:00, 16:00-22:30",sun:"08:00-11:00",reduced:18,comfort:21.5,adaptive:false};
 let next, picked = [];
 window.assigned=0;
-const names=["Fenster links","Balkontür <West>","SehrLangerKontaktname".repeat(4)];
+const names=["Fenster links","Balkontür <West>","SehrLangerKontaktname".repeat(4),"Fenster rechts"];
 const summary=ids=>({mode:ids.length?"external":"internal",names:ids.map(i=>names[i])});
 const statusOf=ids=>({revision:"test",choices:names,current:summary(ids),selected:ids,reason:""});
 const comparison = uid => uid === "p" ?
@@ -341,6 +341,20 @@ def test(browser, width, height):
     click("commit")
     assert page.evaluate("assigned") == 2
     assert page.locator(".contacts").count() == 0
+    page.evaluate("picked = [0, 2, 3]")
+    click("reload")
+    contacts = page.locator(".contacts input")
+    for selected in ([0, 1, 2, 3], [0, 2, 3]):
+        contacts.nth(1).click()
+        click("review")
+        assert page.evaluate("next") == selected
+        click("commit")
+        click("reload")
+        assert page.evaluate("picked") == selected
+        assert [i for i in range(4) if contacts.nth(i).is_checked()] == selected
+        assert page.locator('[data-a="review"]').is_disabled()
+        check()
+    assert page.evaluate("assigned") == 4
     check()
     click("templates")
     check()
