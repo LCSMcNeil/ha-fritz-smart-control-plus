@@ -492,6 +492,31 @@ def test(browser, width, height):
     assert "15 Min. ein" in page.locator("dialog").inner_text()
     click("commit")
     check()
+    # A disabled timer can still have three stored plans in the box. Reopen
+    # the editor and verify that none of them leaks into a fresh draft.
+    mode = page.locator('[data-key="timerMode"]')
+    mode.select_option("disabled")
+    click("review")
+    assert page.evaluate("next") == {"timer": {"timerMode": "disabled"}}
+    page.evaluate('outlet.retainedPlans = ["daily", "weekly", "rhythmic"]')
+    click("commit")
+    click("refreshPlug")
+    assert mode.input_value() == "disabled"
+    assert page.locator('[data-a="review"]').is_disabled()
+    for selected, settings in (
+        ("countdown", {"mode": "turnOff", "time": 30}),
+        ("rhythmic", {"onTime": 30, "offTime": 30}),
+    ):
+        mode.select_option(selected)
+        click("review")
+        assert page.evaluate("next") == {
+            "timer": {"timerMode": selected, selected: settings}
+        }
+        click("cancel")
+        click("discardPlug")
+        assert mode.input_value() == "disabled"
+        assert page.evaluate("plugWrites") == 7
+        check()
     for status, note in (
         ("missing", "keine Zeitplandaten"),
         ("additional", "zusätzliche Einstellungen"),
@@ -504,7 +529,7 @@ def test(browser, width, height):
         assert page.locator('[data-key="timerMode"]').count() == 0
         assert page.locator('[data-a="switchPlug"]').is_enabled()
         check()
-    assert page.evaluate("plugWrites") == 6
+    assert page.evaluate("plugWrites") == 7
     page.evaluate("""() => {
         outlet.automatic = {enabled:false};
         outlet.autoConfig.value = {enabled:false,type:"standby"};
@@ -524,7 +549,7 @@ def test(browser, width, height):
     assert "Standby unter 2,55 W für 30 s" in page.locator("dialog").inner_text()
     click("cancel")
     click("discardAuto")
-    assert page.evaluate("plugWrites") == 6
+    assert page.evaluate("plugWrites") == 7
     page.evaluate("""() => {
         outlet.timerInfo = {status:"additional",mode:"disabled",fields:["weekly"]};
     }""")

@@ -38,7 +38,7 @@ Entwürfe sind flüchtig. Schließen oder Neuladen der App verwirft sie. Bei ein
 - **Kopieren** erstellt eine eigenständige Vorlage mit denselben Reglern und Aktionen. **Umbenennen** ändert ausschließlich den Namen der vorhandenen Vorlage. Diese Funktionen stehen für bearbeitbare Wochen- und Festtemperaturvorlagen zur Verfügung. Szenarien, automatisch angelegte Vorlagen, verzögerte Aktionen und unbekannte Kombinationen sind ausgeschlossen.
 - Wähle einen eindeutigen Namen mit maximal 39 Zeichen und 79 UTF-8-Bytes. Vor der Bestätigung prüft das Panel die Quelle und die Zielregler. Beim Speichern vergleicht es zusätzlich die Vorlagenliste mit dem Stand der Vorschau. Die Integration aktiviert dabei keine Vorlage. Bei unklarer Rückmeldung die Liste direkt in der Box kontrollieren, bevor du erneut speicherst.
 
-Eine Wochenvorlage mit Sommerbetrieb wurde an einem FRITZ!Smart Thermo 302 erstellt, bearbeitet, aktiviert und umbenannt. Der ursprüngliche Plan wurde über die Vorlage wiederhergestellt. Das Kopieren wurde mit simulierten Antworten geprüft.
+Eine Wochenvorlage mit Sommerbetrieb wurde an einem FRITZ!Smart Thermo 302 erstellt, bearbeitet, aktiviert und umbenannt. Bei einem Test mit einem zweiten Komfortfenster an zwei Tagen erkannte der Vorlagenvergleich genau diese beiden Abweichungen. Die Vorlage stellte den ursprünglichen Plan wieder her. Das Kopieren von Vorlagen wurde mit simulierten Antworten geprüft.
 
 ## Gerätefirmware ab 0.8.0
 
@@ -69,7 +69,7 @@ Der separate Admin-Befehl `fritz_smart_control_plus/plug_locks` prüft die Gerä
 - Die Box kann Tages-, Wochen- und Intervallzeiten behalten, auch wenn eine andere Regel gewählt oder die Zeitschaltung deaktiviert ist. Der Editor zeigt die von der Box gewählte Zeitschaltung. Gespeicherte Zeiten werden beim Lesen geprüft. Beim Deaktivieren sendet die Integration nur den Modus „Keine Zeitschaltung“. Unvollständige Pläne, unbekannte Felder und zusätzliche Countdown-Regeln sperren die Timerbearbeitung. Falls die Box trotz gesperrter Bearbeitung den Modus „Aus“ meldet, zeigt das Panel diesen Zustand an.
 - **Countdown** ist eine wiederkehrende Regel. Beispielsweise schaltet die Box nach jedem Einschalten nach 30 Minuten wieder aus. **Keine Zeitschaltung** deaktiviert den Timer. Speichern ersetzt die bisherige Zeitschaltung und kann den Schaltzustand sofort ändern. Die Box kann bei abgeschalteten Sonnenzeiten noch einen Ort gespeichert haben. Das Panel gibt keine Koordinaten aus und prüft nach dem Speichern, ob der Ort erhalten blieb. Aktive Sonnenzeiten und unvollständig erkannte Zeitpläne lassen sich im Panel nicht ersetzen.
 
-Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszustand und den aktuellen Stand. Bei einer Abweichung die Daten neu laden. Nach dem Schreiben wird der Stand in der Box erneut gelesen. Bei unklarer Rückmeldung zuerst am Gerät und in der FRITZ!Box prüfen. Es gibt keinen automatischen zweiten Schreibversuch. Die Tests für die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) nutzen simulierte Steckdosen. An einer FRITZ!Smart Energy 200 wurden manuelles Schalten, lokale Bediensperre, Standby-Abschaltung, Countdown und das Deaktivieren von Tages- und Wochenplänen geprüft. Die ursprünglichen Einstellungen wurden wiederhergestellt.
+Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszustand und den aktuellen Stand. Bei einer Abweichung die Daten neu laden. Nach dem Schreiben wird der Stand in der Box erneut gelesen. Bei unklarer Rückmeldung zuerst am Gerät und in der FRITZ!Box prüfen. Es gibt keinen automatischen zweiten Schreibversuch. Die Tests für die [REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html) nutzen simulierte Steckdosen. An einer FRITZ!Smart Energy 200 wurden manuelles Schalten, lokale Bediensperre, Standby-Abschaltung, Countdown, Intervall und das Deaktivieren von Tages- und Wochenplänen geprüft. Beim direkten Wechsel von Countdown auf Intervall mit einer Minute je Phase dauerte es im Test rund zwei Minuten bis zum ersten Einschalten. Die folgenden Wechsel lagen jeweils rund eine Minute auseinander. Die ursprünglichen Einstellungen wurden wiederhergestellt.
 
 ## Fensterzuordnung ab 0.6.0
 
@@ -187,7 +187,7 @@ Unter **Konfigurieren → Heizvorlagen** eine Vorlage der FRITZ!Box auswählen o
 - Bestehende reine Wochen-, Komfort- und Eco-Vorlagen lassen sich ansehen und anwenden. Im bisherigen Dialog ist die Bearbeitung auf Festtemperaturen beschränkt. Szenarien, gemischte Aktionen, verzögerte Vorlagen und Gruppen sind ausgeschlossen.
 - Ohne Haken kehrt die Bestätigung zur Vorschau oder zum Entwurf zurück. Schließen verwirft den Entwurf. Keine automatischen Auslösungen durch diese Integration.
 
-Die Vorlagenfunktion ist mit simulierten Antworten getestet. Ab 0.3.1 ignoriert die Prüfung leere Schnittstellenobjekte und meldet bei unbekannten Formaten die Prüfstelle. Die Kompatibilität der Detailansicht mit realen Vorlagen wird noch geprüft. Vor dem ersten Anwenden Geräte und Zeiten mit der Box abgleichen.
+Die Tests des bisherigen Konfigurationsdialogs verwenden simulierte Antworten. Vor dem ersten Anwenden Geräte und Zeiten mit der Box abgleichen. Die [Freigabeliste](docs/freigabe-1.0.md) beschreibt die Praxistests im Panel.
 
 ## Kompatibilität
 
