@@ -52,8 +52,13 @@ class Browse(unittest.TestCase):
         contacts, other_paths = self.browse("windows", obj.box)
         self.assertEqual(len(paths), 2)
         self.assertEqual(paths, other_paths)
-        self.assertEqual(week["related"], {"windows": contacts["item"]})
-        self.assertEqual(contacts["related"], {"plan": week["item"]})
+        self.assertEqual(week["related"]["windows"], contacts["item"])
+        self.assertEqual(contacts["related"]["plan"], week["item"])
+        self.assertEqual(
+            week["related"]["regulator"], contacts["related"]["regulator"]
+        )
+        self.assertEqual(set(week["related"]), {"windows", "regulator"})
+        self.assertNotIn("guard", week["related"]["regulator"])
         self.assertFalse(obj.writes)
 
     def test_unsupported_keeps_picker(self):
@@ -193,6 +198,69 @@ class Reader(unittest.TestCase):
                     api._Transport(self.cfg, False)("/test", body, "sid")
                 connect.assert_called_once()
                 connection.close.assert_called_once()
+
+
+class Opening(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.entries = [
+            SimpleNamespace(
+                entry_id=key, title=key.upper(), state=panel.ConfigEntryState.LOADED,
+                runtime_data=asyncio.Lock(), data={"host": key},
+            )
+            for key in ("one", "two")
+        ]
+        self.hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_entries=lambda _: self.entries),
+            data={panel.PENDING: {}}, async_add_executor_job=asyncio.to_thread,
+        )
+        first = unit(plan())
+        second = dict(first, UID="second", name="Second")
+        self.get = Mock(side_effect={
+            "overview/units": [first, second],
+            "configuration/units/test%201": first,
+            "configuration/units/second": second,
+            "overview/devices": [],
+        }.__getitem__)
+        self.login = self.enterContext(
+            patch.object(api, "session", return_value=nullcontext(self.get))
+        )
+
+    async def open(self, **args):
+        return await panel.handle(self.hass, "one", {"op": "open", "tab": "plan", **args})
+
+    async def test_initial_and_preferred(self):
+        result = await self.open()
+        self.assertEqual(result["routers"], {"one": "ONE", "two": "TWO"})
+        self.assertEqual(result["entry"], "one")
+        self.assertEqual(result["view"]["uid"], "test 1")
+        self.login.assert_called_once_with(self.entries[0].data)
+        self.assertEqual(self.get.call_count, 2)
+        result = await self.open(entry="two", uid="second")
+        self.assertEqual(result["entry"], "two")
+        self.assertEqual(result["view"]["uid"], "second")
+        self.login.assert_called_with(self.entries[1].data)
+
+    async def test_no_device_transfer_when_router_disappears(self):
+        result = await self.open(entry="gone", uid="second")
+        self.assertEqual(result["entry"], "one")
+        self.assertEqual(result["view"]["uid"], "test 1")
+
+    async def test_empty_and_offline(self):
+        self.get.side_effect = TimeoutError("private")
+        result = await self.open()
+        self.assertEqual(result["routers"]["two"], "TWO")
+        self.assertEqual(result["error"], "connection")
+        self.assertNotIn("private", str(result))
+        self.entries.clear()
+        self.assertEqual(await self.open(), {"routers": {}, "entry": None})
+        self.assertEqual(self.login.call_count, 1)
+
+    async def test_firmware_and_legacy_discovery(self):
+        result = await panel.handle(self.hass, "one", {"op": "routers"})
+        self.assertEqual(result, {"one": "ONE", "two": "TWO"})
+        self.login.assert_not_called()
+        self.assertEqual((await self.open(tab="firmware"))["view"], [])
+        self.get.assert_called_once_with("overview/devices")
 
 
 class LiveRuntime(unittest.IsolatedAsyncioTestCase):

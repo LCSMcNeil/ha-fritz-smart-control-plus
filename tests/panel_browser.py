@@ -40,16 +40,20 @@ const reg={revision:"demo",ready:true,choices:["Raum <A>"],current:{
 const weekly=Object.fromEntries(Object.entries(plan).slice(0,7));
 panel.hass={themes:{darkMode:false},callWS:async m=>{
  switch(m.op){
+ case "open":
  case "browse":{
+  if(m.op==="open") window.opens=(window.opens||0)+1;
   browsed++;
   if(window.pauseBrowse) await new Promise((resolve,reject)=>{
     window.finishBrowse=resolve;window.failBrowse=reject;
   });
+  if(m.tab==="firmware") return {routers:{one:"Demo"},entry:"one",view:await panel.ha.callWS({op:"firmware"})};
   const list=await panel.ha.callWS({op:{plan:"rooms",regulator:"rooms",windows:"rooms",plugs:"plugs",templates:"templates"}[m.tab]});
   const uid=m.uid in list?m.uid:Object.keys(list)[0];
   const item=await panel.ha.callWS({op:{plan:"read",regulator:"regulator_read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
-  const related=m.tab==="plan" && uid==="a"?{windows:statusOf(picked)}:{};
-  return {list,uid,item,related};
+  const related=m.tab==="plan" && uid==="a"?{windows:statusOf(picked),regulator:structuredClone(reg)}:{};
+  const view={list,uid,item,related};
+  return m.op==="open"?{routers:{one:"Demo"},entry:"one",view}:view;
  }
  case "library_source":return {fields:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"wk"};
  case "library_review":{
@@ -78,7 +82,7 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  {name:"Test <A>",model:"Steckdose",version:"04.01",available:true,connected:true},
  {name:"LangerName".repeat(12),model:"Demo",version:null,available:null,connected:false},
  {name:"Test B",model:"Regler",version:"05.99",available:false,connected:true}];
- case "routers":return {one:"Demo"};
+ case "routers":throw Error("unexpected second request");
  case "plugs":return {one:"Demo <A>",two:"UngewöhnlichLangerName".repeat(4)};
  case "plug_read":return structuredClone(m.uid==="one"?outlet:{...outlet,reason:"locked",locks:{local:true,api:true}});
  case "lock_review":{
@@ -103,7 +107,9 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  case "window_read":window.windowReads=(window.windowReads||0)+1;return m.uid==="b"?{...statusOf([0]),reason:"offline"}:statusOf(picked);
  case "window_review":if(m.uid!=="a"||m.revision!=="test"||m.draft.mode!==summary(m.draft.selected).mode)throw Error();next=m.draft.selected;return {ticket:"contacts",before:summary(picked),after:summary(next)};
  case "window_commit":if(m.ticket!=="contacts"||m.confirm!==true||m.draft)throw Error();assigned++;picked=next;return statusOf(picked);
- case "read":return {...plan,adaptive:m.uid==="b"?null:false};
+ case "read":
+   if(m.uid==="b" && window.pauseRoom) await new Promise(resolve=>{window.finishRoom=resolve});
+   return {...plan,adaptive:m.uid==="b"?null:false};
  case "review":
    if(window.pauseReview) await new Promise(resolve=>{window.finishReview=resolve});
    next=m.draft;return {ticket:"ok",before:plan,after:next};
@@ -156,7 +162,7 @@ def test(browser, width, height):
         assert page.locator(".tabs button").evaluate_all(
             "bs => bs.every(b => b.offsetHeight >= 44)"
         )
-    assert page.evaluate("browsed") == 1
+    assert page.evaluate("opens===1 && browsed===1")
     check()
     if os.getenv("PANEL_SHOTS"):
         page.screenshot(path=f"/tmp/week-{width}.png")
@@ -166,8 +172,17 @@ def test(browser, width, height):
     assert page.evaluate("panel.cached && !window.windowReads && browsed===1")
     click("plan")
     assert page.evaluate("panel.cached && browsed===1")
+    page.evaluate("window.pauseBrowse=true")
     click("regulator")
-    assert page.evaluate("!panel.cached && browsed===2")
+    assert page.evaluate("panel.cached && panel.busy && browsed===2")
+    assert "Wird aktualisiert" in page.locator("main").inner_text()
+    assert page.locator('[data-a="editReg-boost"]').is_disabled()
+    click("weekView")
+    click("regulator")
+    assert page.evaluate("browsed") == 2
+    page.evaluate("window.pauseBrowse=false; window.finishBrowse()")
+    page.wait_for_function("!panel.busy")
+    assert page.evaluate("!panel.cached && browsed===2 && !panel.reads.size")
     assert page.locator(".regGrid section").count() == 4
     assert "Kein Urlaub eingetragen" in page.locator(".regGrid").inner_text()
     page.evaluate("""() => {
@@ -307,7 +322,16 @@ def test(browser, width, height):
     click("commit")
     assert page.evaluate("writes") == 1
     page.evaluate("writes=0")
-    page.locator('[data-key="item"]').select_option("b")
+    page.evaluate("window.pauseRoom=true")
+    picker = page.locator('[data-key="item"]')
+    picker.select_option("b")
+    assert picker.is_enabled()
+    picker.select_option("a")
+    page.evaluate("window.pauseRoom=false; window.finishRoom()")
+    page.wait_for_function("!panel.reads.size && !panel.busy")
+    assert picker.input_value() == "a"
+    assert page.locator('[data-key="adaptive"]').count() == 1
+    picker.select_option("b")
     assert page.locator('[data-key="adaptive"]').count() == 0
     check()
     click("windows")

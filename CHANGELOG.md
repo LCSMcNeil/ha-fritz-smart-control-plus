@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.11 · Prüfversion
+
+- Beim Start und beim Neuladen holt das Panel die Liste der FRITZ!Boxen und die gewählte Ansicht in einer Anfrage an Home Assistant.
+- Regler & Boost zeigt vorhandene Werte schon während der Live-Abfrage an. Erst nach der Aktualisierung kannst du Einstellungen ändern.
+- Während ein Raum lädt, kannst du direkt einen anderen wählen. Beim schnellen Zurückwechseln teilt das Panel eine noch laufende Leseanfrage für dieselbe Ansicht bis zu zwei Sekunden lang. Die zuletzt gewählte Ansicht bleibt sichtbar.
+
 ## 0.9.10 · Prüfversion
 
 - Das Panel nutzt die Anmeldung für aufeinanderfolgende Lesezugriffe bis zu 30 Sekunden nach dem letzten Abruf und höchstens zwei Minuten lang. Bei einem Benutzerwechsel oder einer geänderten Verbindung beginnt eine neue Sitzung.

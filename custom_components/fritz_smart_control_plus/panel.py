@@ -28,7 +28,7 @@ from . import (
 )
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.10/panel.js"
+URL = "/fritz-smart-control-plus/0.9.11/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -359,6 +359,9 @@ def related_views(cache, tab, uid, name):
     if tab != "plan":
         with suppress(*api.ERRORS):
             related["plan"] = api.read_plan(cache.__getitem__, uid, name).fields()
+    if tab != "regulator":
+        with suppress(*api.ERRORS):
+            related["regulator"] = regulator.read(cache.__getitem__, uid, name).public()
     return related
 
 
@@ -438,9 +441,15 @@ async def handle(hass, user, msg):
         if e.state == ConfigEntryState.LOADED
     }
     op = msg["op"]
-    if op == "routers":
-        return {key: e.title for key, e in entries.items()}
     entry = entries.get(msg.get("entry"))
+    if op in ("routers", "open"):
+        routers = {key: e.title for key, e in entries.items()}
+        if op == "routers":
+            return routers
+        if not routers:
+            return {"routers": {}, "entry": None}
+        if entry is None:
+            entry = next(iter(entries.values()))
     if entry is None:
         raise api.Problem("changed")
     pending = hass.data[PENDING]
@@ -457,6 +466,22 @@ async def handle(hass, user, msg):
                 return await lock.read(hass, user, cfg, function, *args)
             return await run(read_once, cfg, function, *args)
 
+        if op == "open":
+            # Never carry a remembered device over to a different router.
+            uid = msg.get("uid") if msg.get("entry") == entry.entry_id else None
+            result = {"routers": routers, "entry": entry.entry_id}
+            try:
+                if msg["tab"] == "firmware":
+                    result["view"] = await fetch(firmware.inventory_from)
+                else:
+                    result["view"] = await fetch(browse, msg["tab"], uid)
+            except api.ERRORS as exc:
+                # A failed login must not strand users with multiple boxes.
+                result["error"] = (
+                    "access" if isinstance(exc, api.Problem) and str(exc) == "access"
+                    else "connection"
+                )
+            return result
         if op == "browse":
             return await fetch(browse, msg["tab"], msg.get("uid"))
         if op == "firmware":
@@ -631,6 +656,7 @@ async def handle(hass, user, msg):
         vol.Required("op"): vol.In(
             (
                 "routers",
+                "open",
                 "browse",
                 "rooms",
                 "read",
@@ -661,7 +687,7 @@ async def handle(hass, user, msg):
         ),
         vol.Optional("entry"): str,
         vol.Optional("tab"): vol.In(
-            ("plan", "regulator", "windows", "templates", "plugs")
+            ("plan", "regulator", "windows", "templates", "plugs", "firmware")
         ),
         vol.Optional("uid"): str,
         vol.Optional("name"): str,

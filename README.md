@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.10 · Testversion für Home Assistant ab 2025.10**
+**0.9.11 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -8,11 +8,11 @@ Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-
 
 Die Ansicht **Smart Control+** unter `/fritz-heizplan` ist für Administratoren sichtbar. **Einstellungen → Geräte & Dienste → FRITZ!Smart Control Plus → Konfigurieren** bleibt als bisheriger Dialog erhalten. Es sind keine Dashboard-Ressourcen einzutragen.
 
-Du kannst während des Ladens zu einem anderen Bereich wechseln. Eine verspätete Antwort ändert die neue Ansicht nicht. Während das Panel eine Änderung prüft, speichert oder nach dem Speichern kontrolliert, bleibt die Navigation gesperrt.
+Beim Start und beim Neuladen erhält das Panel die Liste der FRITZ!Boxen und die erste Ansicht mit einer einzigen Anfrage an Home Assistant. Du kannst während des Ladens zu einem anderen Bereich wechseln. Wenn du einen Raum ausgewählt hast und noch auf seine Daten wartest, kannst du direkt einen anderen wählen. Eine verspätete Antwort ändert die neue Ansicht nicht. Während das Panel eine Änderung prüft, speichert oder nach dem Speichern kontrolliert, bleibt die Navigation gesperrt.
 
 Beim Lesen nutzt das Panel pro FRITZ!Box und Benutzer eine Anmeldung für mehrere Abrufe. Nach 30 Sekunden ohne Abruf meldet es sich ab. Nach spätestens zwei Minuten erfordert der nächste Abruf eine neue Anmeldung. Wenn die Box es unterstützt, bleibt auch die HTTPS-Verbindung für weitere Abrufe offen.
 
-Aus der Geräteübersicht und den Details eines Reglers berechnet das Panel gleichzeitig den Wochenplan und die Fensterzuordnung. Beim Wechsel zu Wochenplan, Fenstern oder Vorlagen verwendet es bis zu 15 Sekunden lang den bereits geladenen Stand. Ältere Ansichten bis zwei Minuten erscheinen während der Aktualisierung schreibgeschützt. Regler & Boost, Steckdosen und Firmware werden beim Öffnen immer neu abgefragt. **↻** erzwingt einen neuen Abruf. Vor dem Speichern oder Aktivieren prüft die Integration den Stand direkt in der Box.
+Aus der Geräteübersicht und den Details eines Reglers berechnet das Panel gleichzeitig den Wochenplan und die Fensterzuordnung. Beim Wechsel zu Wochenplan, Fenstern oder Vorlagen verwendet es bis zu 15 Sekunden lang den bereits geladenen Stand. Ältere Ansichten bis zwei Minuten erscheinen während der Aktualisierung schreibgeschützt. Regler & Boost zeigt nach Möglichkeit schon beim ersten Wechsel eine schreibgeschützte Vorschau aus den vorhandenen Gerätedaten. Das Panel aktualisiert Regler & Boost, Steckdosen und Firmware beim Öffnen. Bei einem schnellen Wechsel zurück kann es eine noch laufende Anfrage derselben Ansicht weiterverwenden. **↻** erzwingt einen neuen Abruf. Vor dem Speichern oder Aktivieren prüft die Integration den Stand direkt in der Box.
 
 ### Wochenplan auf dem Handy und am Rechner
 
