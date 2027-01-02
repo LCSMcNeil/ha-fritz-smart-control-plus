@@ -2,7 +2,7 @@
 
 import asyncio
 import unittest
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -26,7 +26,7 @@ class Browse(unittest.TestCase):
     def browse(self, tab, handler, uid=None):
         call = Mock(side_effect=handler)
         with patch.object(api, "session", return_value=nullcontext(call)) as login:
-            result = panel.browse({}, tab, uid)
+            result = panel.read_once({}, panel.browse, tab, uid)
         login.assert_called_once_with({})
         paths = [arg.args[0] for arg in call.call_args_list]
         self.assertTrue(
@@ -43,6 +43,18 @@ class Browse(unittest.TestCase):
         self.assertEqual(paths, list(rows))
         self.assertEqual(view["uid"], "second")
         self.assertEqual(view["item"]["mon"], "05:30-08:00")
+
+    def test_related_views_need_no_extra_get(self):
+        obj = test_windows.Windows()
+        self.addCleanup(obj.doCleanups)
+        obj.setUp()
+        week, paths = self.browse("plan", obj.box)
+        contacts, other_paths = self.browse("windows", obj.box)
+        self.assertEqual(len(paths), 2)
+        self.assertEqual(paths, other_paths)
+        self.assertEqual(week["related"], {"windows": contacts["item"]})
+        self.assertEqual(contacts["related"], {"plan": week["item"]})
+        self.assertFalse(obj.writes)
 
     def test_unsupported_keeps_picker(self):
         row = unit(plan())
@@ -84,6 +96,146 @@ class Browse(unittest.TestCase):
         view, paths = self.browse("templates", rows.__getitem__)
         self.assertEqual(paths, list(rows))
         self.assertEqual(view["item"]["editable"], {"temperature": 18})
+
+
+class Reader(unittest.TestCase):
+    def setUp(self):
+        self.reader = api.PanelReader()
+        self.cfg = {"host": "router", "port": 443, "pin": "test"}
+        self.opened = self.closed = 0
+        self.call = Mock(return_value=[])
+        self.enterContext(patch.object(api, "session", self.login))
+        self.addCleanup(self.reader.close)
+
+    @contextmanager
+    def login(self, cfg, *, persistent):
+        self.assertTrue(persistent)
+        self.opened += 1
+        try:
+            yield self.call
+        finally:
+            self.closed += 1
+
+    def read(self, user="one"):
+        return self.reader.run(user, self.cfg, api.devices_from)
+
+    def test_owner_config_and_idle_expiry(self):
+        with patch.object(api.time, "monotonic", return_value=0) as clock:
+            self.read()
+            clock.return_value = 22
+            self.read()
+            self.assertEqual(self.call.call_count, 2)
+            self.assertEqual(self.opened, 1)
+            clock.return_value = 31
+            self.reader.expire()
+            self.assertEqual(self.closed, 0)
+            clock.return_value = 53
+            self.reader.expire()
+            self.assertEqual(self.closed, 1)
+            self.read()
+            self.read("two")
+            self.cfg = dict(self.cfg)
+            self.read("two")
+            self.assertEqual((self.opened, self.closed), (4, 3))
+
+    def test_maximum_age_even_under_load(self):
+        with patch.object(api.time, "monotonic") as clock:
+            for now in range(0, 121, 10):
+                clock.return_value = now
+                self.read()
+        self.assertEqual((self.opened, self.closed), (2, 1))
+
+    def test_access_retry_only_once_and_only_when_reused(self):
+        self.call.side_effect = [[], api.Problem("access"), [], api.Problem("access"),
+                                 api.Problem("access"), api.Problem("access")]
+        self.read()
+        self.read()
+        self.assertEqual((self.opened, self.closed), (2, 1))
+        for _ in range(2):
+            with self.assertRaisesRegex(api.Problem, "access"):
+                self.read()
+        self.assertEqual((self.opened, self.closed), (4, 4))
+
+    def test_no_write_or_retry_on_certificate_error(self):
+        self.read()
+        self.call.side_effect = api.Problem("certificate_changed")
+        with self.assertRaisesRegex(api.Problem, "certificate_changed"):
+            self.read()
+        with self.assertRaises(TypeError):
+            self.reader.run("one", self.cfg, lambda get: get("path", {}))
+        self.assertEqual(self.call.call_count, 2)
+        self.assertEqual((self.opened, self.closed), (2, 2))
+
+    def test_reconnect_pins_again_and_respects_server_close(self):
+        first, second = Mock(), Mock()
+        response = Mock(status=200, will_close=False)
+        response.read.return_value = b"[]"
+        first.getresponse.side_effect = [response, ConnectionResetError()]
+        second.getresponse.return_value = Mock(status=200, will_close=True)
+        second.getresponse.return_value.read.return_value = b"[]"
+        request = api._Transport(self.cfg, True)
+        with patch.object(api, "connect", side_effect=[first, second]) as connect:
+            request("/one")
+            request("/two")
+            self.assertEqual(connect.call_count, 2)
+            for args in connect.call_args_list:
+                self.assertEqual(args.args, ("router", 443, "test"))
+        first.close.assert_called_once()
+        second.close.assert_called_once()
+        self.assertIsNone(request.connection)
+
+    def test_no_retry_write_or_fresh_connection(self):
+        for body in (None, {"value": True}):
+            connection = Mock()
+            connection.getresponse.side_effect = ConnectionResetError()
+            with patch.object(api, "connect", return_value=connection) as connect:
+                with self.assertRaises(ConnectionResetError):
+                    api._Transport(self.cfg, False)("/test", body, "sid")
+                connect.assert_called_once()
+                connection.close.assert_called_once()
+
+
+class LiveRuntime(unittest.IsolatedAsyncioTestCase):
+    async def test_real_dispatch_reuses_login_but_not_payload_and_closes(self):
+        runtime = integration.Runtime()
+        entry = SimpleNamespace(
+            entry_id="test", state=panel.ConfigEntryState.LOADED,
+            runtime_data=runtime, data={},
+        )
+        hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_entries=lambda _: [entry]),
+            data={panel.PENDING: {}},
+            async_add_executor_job=lambda fn, *args: asyncio.get_running_loop().run_in_executor(
+                None, fn, *args
+            ),
+        )
+        old = unit(plan())
+        new = unit(plan(comfort=21))
+        call = Mock(side_effect=[[old], old, new])
+        logged_out = Mock()
+
+        @contextmanager
+        def login():
+            try:
+                yield call
+            finally:
+                logged_out()
+
+        with patch.object(api, "session", return_value=login()) as start:
+            view = await panel.handle(
+                hass, "one", {"entry": "test", "op": "browse", "tab": "plan"}
+            )
+            detail = await panel.handle(
+                hass, "one", {"entry": "test", "op": "read",
+                              "uid": old["UID"], "name": old["name"]}
+            )
+            start.assert_called_once_with(entry.data, persistent=True)
+            self.assertEqual(view["item"]["comfort"], 20)
+            self.assertEqual(detail["comfort"], 21)
+            logged_out.assert_not_called()
+            await integration._updated(hass, entry)
+            logged_out.assert_called_once()
+            self.assertIsNone(runtime._timer)
 
 
 class Diagnostics(unittest.IsolatedAsyncioTestCase):

@@ -9,7 +9,11 @@ def label(value):
 
 def inventory(cfg):
     with api.session(cfg) as call:
-        devices = call("overview/devices")
+        return inventory_from(call)
+
+
+def inventory_from(call):
+    devices = call("overview/devices")
     if not isinstance(devices, list) or any(not isinstance(d, dict) for d in devices):
         raise api.Problem("connection")
     result = []

@@ -337,7 +337,7 @@ class HeatWeek extends HTMLElement {
     this.cache = new Map();
     this.last = new Map();
     this.tab = "plan";
-    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.9</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
+    this.shadowRoot.innerHTML = `<style>${css}</style><main><header>${btn("menu", "☰")}<h1>Smart Control+</h1><small>0.9.10</small><button aria-label="Neu laden" data-a="reload">↻</button></header><div class="wrap"></div></main>`;
     this.shadowRoot
       .querySelector("header button")
       .setAttribute("aria-label", "Menü");
@@ -520,15 +520,20 @@ class HeatWeek extends HTMLElement {
           return;
       }
       this.render();
-      let data;
+      let data, related;
       if (this.tab === "firmware") {
         data = await this.call("firmware");
-      } else if (mode === "list") {
+      } else if (mode === "list" || ["windows", "regulator"].includes(this.tab)) {
         const view = await this.call("browse", {
           tab: this.tab,
           ...(uid ? { uid } : {}),
         });
         if (request !== this.pendingLoad) return;
+        if (
+          mode === "item" &&
+          (view.uid !== uid || view.list?.[uid] !== currentList?.[uid])
+        )
+          throw { code: "changed" };
         if (this.tab === "templates") this.templates = view.list;
         else this.rooms = view.list;
         this.uid = view.uid;
@@ -540,11 +545,10 @@ class HeatWeek extends HTMLElement {
           return;
         }
         data = view.item;
+        related = view.related;
       } else {
         const op = {
           plan: "read",
-          regulator: "regulator_read",
-          windows: "window_read",
           templates: "template",
           plugs: "plug_read",
         }[this.tab];
@@ -563,7 +567,20 @@ class HeatWeek extends HTMLElement {
         list: this.templates ?? this.rooms,
         data: structuredClone(data),
       });
-      if (this.cache.size > 32)
+      if (related) {
+        for (const tab of ["plan", "windows"]) {
+          if (tab === this.tab) continue;
+          const other = JSON.stringify([this.entry, tab, this.uid]);
+          this.cache.delete(other);
+          if (related[tab])
+            this.cache.set(other, {
+              at,
+              list: this.rooms,
+              data: structuredClone(related[tab]),
+            });
+        }
+      }
+      while (this.cache.size > 32)
         this.cache.delete(this.cache.keys().next().value);
     } catch (e) {
       if (request !== this.pendingLoad) return;

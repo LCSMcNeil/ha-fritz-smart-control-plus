@@ -1,7 +1,8 @@
-"""Admin-only local panel. No timers, services, or background writes."""
+"""Admin-only local panel. No background writes."""
 
 import http.client
 import secrets
+from contextlib import suppress
 from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
@@ -15,6 +16,7 @@ from homeassistant.config_entries import ConfigEntryState
 
 from . import (
     DOMAIN,
+    Runtime,
     api,
     firmware,
     plugs,
@@ -26,7 +28,7 @@ from . import (
 )
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.9/panel.js"
+URL = "/fritz-smart-control-plus/0.9.10/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -348,56 +350,85 @@ def review(cfg, uid, name, base, fields):
     return old, new
 
 
-def browse(cfg, tab, preferred=None):
-    """Use one short-lived login for list + detail. Never reuse data across writes."""
-    with api.session(cfg) as get:
-        overview = None
+def related_views(cache, tab, uid, name):
+    """Derive display fields only from this request's responses. No extra GET."""
+    related = {}
+    if tab != "windows":
+        with suppress(*api.ERRORS):
+            related["windows"] = windows.read(cache.__getitem__, uid, name).public()
+    if tab != "plan":
+        with suppress(*api.ERRORS):
+            related["plan"] = api.read_plan(cache.__getitem__, uid, name).fields()
+    return related
 
-        def read(path):
-            nonlocal overview
-            if path != "overview/units":
-                return get(path)
-            if overview is None:
-                overview = get(path)
-            return overview
 
-        if tab == "templates":
-            items = templates.catalog_from(read)
-        elif tab == "plugs":
-            items = plugs.catalog_from(read)
-        elif tab in ("plan", "regulator", "windows"):
-            items = api.devices_from(read)
-        else:
-            raise api.Problem("invalid")
-        uid = preferred if preferred in items else next(iter(items), None)
-        response = {"list": items, "uid": uid, "item": None}
-        if uid is None:
-            return response
-        try:
-            name = items[uid]
-            if tab == "templates":
-                item = preview_from(read, uid)
-                if item["name"] != name:
-                    raise api.Problem("changed")
-            elif tab == "plugs":
-                item = plugs.read(read, uid, name)
-            elif tab == "regulator":
-                item = regulator.read(read, uid, name).public()
-            elif tab == "windows":
-                item = windows.read(read, uid, name).public()
-            else:
-                item = api.read_plan(read, uid, name).fields()
-        except api.ERRORS as exc:
-            # Keep the selector usable even if the first device is unsupported.
-            reason = str(exc) if isinstance(exc, api.Problem) else "connection"
-            response["error"] = (
-                reason
-                if reason in ("unsupported", "changed", "unsafe_template", "access")
-                else "connection"
-            )
-        else:
-            response["item"] = item
+def browse(get, tab, preferred=None):
+    """Share the overview and selected unit within a single read job."""
+    cache = {}
+
+    def read(path):
+        if path not in cache:
+            cache[path] = get(path)
+        return cache[path]
+
+    if tab == "templates":
+        items = templates.catalog_from(read)
+    elif tab == "plugs":
+        items = plugs.catalog_from(read)
+    elif tab in ("plan", "regulator", "windows"):
+        items = api.devices_from(read)
+    else:
+        raise api.Problem("invalid")
+    uid = preferred if preferred in items else next(iter(items), None)
+    response = {"list": items, "uid": uid, "item": None}
+    if uid is None:
         return response
+    try:
+        name = items[uid]
+        if tab == "templates":
+            item = preview_from(read, uid)
+            if item["name"] != name:
+                raise api.Problem("changed")
+        elif tab == "plugs":
+            item = plugs.read(read, uid, name)
+        elif tab == "regulator":
+            item = regulator.read(read, uid, name).public()
+        elif tab == "windows":
+            item = windows.read(read, uid, name).public()
+        else:
+            item = api.read_plan(read, uid, name).fields()
+    except api.ERRORS as exc:
+        if isinstance(exc, api.Problem) and str(exc) == "access":
+            raise
+        # Keep the selector usable even if the first device is unsupported.
+        reason = str(exc) if isinstance(exc, api.Problem) else "connection"
+        response["error"] = (
+            reason
+            if reason in ("unsupported", "changed", "unsafe_template", "access")
+            else "connection"
+        )
+    else:
+        response["item"] = item
+        if tab in ("plan", "windows", "regulator"):
+            response["related"] = related_views(cache, tab, uid, name)
+    return response
+
+
+def read_once(cfg, function, *args):
+    with api.session(cfg) as get:
+        return function(get, *args)
+
+
+def detail(get, op, uid, name):
+    if op == "regulator_read":
+        return regulator.read(get, uid, name).public()
+    if op == "window_read":
+        return windows.read(get, uid, name).public()
+    if op == "plug_read":
+        return plugs.read(get, uid, name)
+    if op == "read":
+        return api.read_plan(get, uid, name).fields()
+    raise api.Problem("invalid")
 
 
 async def handle(hass, user, msg):
@@ -420,18 +451,24 @@ async def handle(hass, user, msg):
             raise api.Problem("changed")
         cfg = entry.data
         run = hass.async_add_executor_job
+
+        async def fetch(function, *args):
+            if isinstance(lock, Runtime) and user:
+                return await lock.read(hass, user, cfg, function, *args)
+            return await run(read_once, cfg, function, *args)
+
         if op == "browse":
-            return await run(browse, cfg, msg["tab"], msg.get("uid"))
+            return await fetch(browse, msg["tab"], msg.get("uid"))
         if op == "firmware":
-            return await run(firmware.inventory, cfg)
+            return await fetch(firmware.inventory_from)
         if op == "plugs":
-            return await run(plugs.catalog, cfg)
+            return await fetch(plugs.catalog_from)
         if op == "rooms":
-            return await run(api.devices, cfg)
+            return await fetch(api.devices_from)
         if op == "templates":
-            return await run(templates.catalog, cfg)
+            return await fetch(templates.catalog_from)
         if op == "template":
-            return await run(preview, cfg, msg["uid"])
+            return await fetch(preview_from, msg["uid"])
         if op in (
             "commit",
             "template_commit",
@@ -483,22 +520,16 @@ async def handle(hass, user, msg):
         templates.valid_id(uid)
         if op == "library_source":
             return await run(template_manager.read_source, cfg, uid, name)
-        if op == "regulator_read":
-            return await run(regulator.inspect, cfg, uid, name)
+        if op in ("read", "regulator_read", "window_read", "plug_read"):
+            return await fetch(detail, op, uid, name)
         if op == "lock_read":
             snapshot = await run(plugs.inspect, cfg, uid, name)
             return {
                 k: snapshot.get(k) for k in ("active", "locks", "revision", "reason")
             }
-        if op == "plug_read":
-            return await run(plugs.inspect, cfg, uid, name)
         if op == "template_compare":
             _, summary = await run(activation_review, cfg, uid, name, msg["revision"])
             return summary
-        if op == "window_read":
-            return await run(windows.inspect, cfg, uid, name)
-        if op == "read":
-            return (await run(api.transact, cfg, uid, name)).fields()
         if op not in (
             "review",
             "template_review",

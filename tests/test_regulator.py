@@ -120,7 +120,10 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
         return await self.op("commit", ticket=r["ticket"], confirm=True, **data)
 
     async def test_list_and_sensor(self):
-        item = panel.browse({}, "regulator")["item"]
+        view = await panel.handle(
+            self.hass, "user", {"entry": "box", "op": "browse", "tab": "regulator"}
+        )
+        item = view["item"]
         self.assertEqual(item["choices"], ["Probe"])
         self.assertNotIn("probe", str(item))
         r = await self.review(EXT)

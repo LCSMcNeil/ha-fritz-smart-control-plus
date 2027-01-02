@@ -1,5 +1,11 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.10 · Prüfversion
+
+- Das Panel nutzt die Anmeldung für aufeinanderfolgende Lesezugriffe bis zu 30 Sekunden nach dem letzten Abruf und höchstens zwei Minuten lang. Bei einem Benutzerwechsel oder einer geänderten Verbindung beginnt eine neue Sitzung.
+- Beim Wechsel vom Wochenplan zu den Fensterkontakten kann die zusätzliche Anfrage entfallen. Beide Ansichten verwenden dieselben Gerätedaten. Regler und Steckdosen werden weiterhin live abgefragt.
+- Prüfungen, Schreibvorgänge und Diagnosen behalten eigene Sitzungen. Bei einer unterbrochenen Verbindung wird nur ein Leseabruf auf einer weiterverwendeten Verbindung erneut versucht.
+
 ## 0.9.9 · Prüfversion
 
 - Die FRITZ!Box kann beim Abschalten die beiden Minutenwerte des Intervalls behalten. Die Integration erkennt vollständige, gültige Intervallzeiten als gespeicherten Plan, wenn die Box einen anderen Modus meldet.

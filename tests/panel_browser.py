@@ -48,7 +48,8 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
   const list=await panel.ha.callWS({op:{plan:"rooms",regulator:"rooms",windows:"rooms",plugs:"plugs",templates:"templates"}[m.tab]});
   const uid=m.uid in list?m.uid:Object.keys(list)[0];
   const item=await panel.ha.callWS({op:{plan:"read",regulator:"regulator_read",windows:"window_read",plugs:"plug_read",templates:"template"}[m.tab],uid,name:list[uid]});
-  return {list,uid,item};
+  const related=m.tab==="plan" && uid==="a"?{windows:statusOf(picked)}:{};
+  return {list,uid,item,related};
  }
  case "library_source":return {fields:{...weekly,summerStart:"01.05.",summerEnd:"31.08."},revision:"wk"};
  case "library_review":{
@@ -99,7 +100,7 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
  }
  case "plug_commit":if(m.ticket!=="socket"||m.confirm!==true||m.draft)throw Error();plugWrites++;if(next.autoRule){outlet.autoConfig.value=next.autoRule;outlet.automatic={...next.autoRule,watts:next.autoRule.powerThreshold/100,seconds:next.autoRule.duration}}else Object.assign(outlet,next);return structuredClone(outlet);
  case "rooms":return {a:"Badezimmer",b:"Ein langer Name zum Prüfen der Zeilenumbrüche"};
- case "window_read":return m.uid==="b"?{...statusOf([0]),reason:"offline"}:statusOf(picked);
+ case "window_read":window.windowReads=(window.windowReads||0)+1;return m.uid==="b"?{...statusOf([0]),reason:"offline"}:statusOf(picked);
  case "window_review":if(m.uid!=="a"||m.revision!=="test"||m.draft.mode!==summary(m.draft.selected).mode)throw Error();next=m.draft.selected;return {ticket:"contacts",before:summary(picked),after:summary(next)};
  case "window_commit":if(m.ticket!=="contacts"||m.confirm!==true||m.draft)throw Error();assigned++;picked=next;return statusOf(picked);
  case "read":return {...plan,adaptive:m.uid==="b"?null:false};
@@ -160,7 +161,13 @@ def test(browser, width, height):
     if os.getenv("PANEL_SHOTS"):
         page.screenshot(path=f"/tmp/week-{width}.png")
     assert page.locator(".day").count() == 7
+    click("windows")
+    assert page.locator(".windows").count() == 1
+    assert page.evaluate("panel.cached && !window.windowReads && browsed===1")
+    click("plan")
+    assert page.evaluate("panel.cached && browsed===1")
     click("regulator")
+    assert page.evaluate("!panel.cached && browsed===2")
     assert page.locator(".regGrid section").count() == 4
     assert "Kein Urlaub eingetragen" in page.locator(".regGrid").inner_text()
     page.evaluate("""() => {
