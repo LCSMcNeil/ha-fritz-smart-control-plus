@@ -28,7 +28,7 @@ from . import (
 )
 from .plan import DAYS, Plan
 
-URL = "/fritz-smart-control-plus/0.9.11/panel.js"
+URL = "/fritz-smart-control-plus/0.9.12/panel.js"
 PENDING = f"{DOMAIN}_reviews"
 
 
@@ -422,9 +422,13 @@ def read_once(cfg, function, *args):
         return function(get, *args)
 
 
-def detail(get, op, uid, name):
+def detail(get, op, uid, name, include_source=False):
     if op == "regulator_read":
-        return regulator.read(get, uid, name).public()
+        state = regulator.read(get, uid, name)
+        result = state.public()
+        if include_source:
+            result["sourceRevision"] = state.source_revision()
+        return result
     if op == "window_read":
         return windows.read(get, uid, name).public()
     if op == "plug_read":
@@ -546,7 +550,7 @@ async def handle(hass, user, msg):
         if op == "library_source":
             return await run(template_manager.read_source, cfg, uid, name)
         if op in ("read", "regulator_read", "window_read", "plug_read"):
-            return await fetch(detail, op, uid, name)
+            return await fetch(detail, op, uid, name, msg.get("include_source", False))
         if op == "lock_read":
             snapshot = await run(plugs.inspect, cfg, uid, name)
             return {
@@ -693,6 +697,7 @@ async def handle(hass, user, msg):
         vol.Optional("name"): str,
         vol.Optional("draft"): dict,
         vol.Optional("base"): dict,
+        vol.Optional("include_source"): bool,
         vol.Optional("confirm"): bool,
         vol.Optional("revision"): str,
         vol.Optional("ticket"): str,

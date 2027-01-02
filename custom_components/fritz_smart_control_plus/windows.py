@@ -28,6 +28,21 @@ def ids(values):
     )
 
 
+def comparable_mode(mode):
+    """Only valid, unordered contact lists may ignore router ordering."""
+    if not isinstance(mode, dict) or set(mode) - FIELDS:
+        return mode
+    available, assigned = mode.get(AVAILABLE), mode.get(ASSIGNED)
+    if (
+        not ids(available)
+        or not ids(assigned)
+        or not set(assigned).issubset(available)
+        or mode.get("sensorMode") != ("external" if assigned else "internal")
+    ):
+        return mode
+    return {**mode, AVAILABLE: sorted(available), ASSIGNED: sorted(assigned)}
+
+
 def normalized(name):
     if not isinstance(name, str) or any(
         unicodedata.category(c) in ("Cf", "Cc") for c in name

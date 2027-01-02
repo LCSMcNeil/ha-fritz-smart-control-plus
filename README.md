@@ -1,6 +1,6 @@
 # <img src="custom_components/fritz_smart_control_plus/brand/icon.png" width="42" alt=""> FRITZ!Smart Control Plus
 
-**0.9.11 · Testversion für Home Assistant ab 2025.10**
+**0.9.12 · Testversion für Home Assistant ab 2025.10**
 
 Wochenplan-Editor für FRITZ!-Heizkörperregler und Verwaltung einzelner FRITZ!-Steckdosen. Der Plan bleibt in der FRITZ!Box und läuft auch bei ausgeschaltetem Home Assistant weiter. Grundlage ist die [Smart Home REST API für FRITZ!OS 8.5](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.yaml). Seit 0.2.0 kommen automatisch erkannte Diagnosesensoren hinzu.
 
@@ -82,6 +82,8 @@ Vor dem Speichern prüft das Panel Identität, Erreichbarkeit, Sperren, Relaiszu
 3. Die Integration liest das Ergebnis zurück. Bei unklarer Rückmeldung direkt in der Box prüfen. Es gibt keinen erneuten Schreibversuch.
 
 Im [Praxistest](docs/freigabe-1.0.md) blieb der Fenster-offen-Modus aktiv, bis der letzte offene Kontakt in der Auswahl des Reglers geschlossen war. Ein geöffnetes Fenster außerhalb dieser Auswahl löste den Modus an diesem Regler nicht aus.
+
+Die FRITZ!Box kann dieselben Kontakte in unterschiedlicher Reihenfolge melden. Seit 0.9.12 behandelt auch **Regler & Boost** solche Listen beim Prüfen und Rücklesen als gleich. Eine tatsächlich geänderte Auswahl macht eine offene Regler-Vorschau weiterhin ungültig.
 
 Die Auswahl stammt ausschließlich aus `windowOpenMode.externalAvailableSensors` der [FRITZ!OS-REST-Schnittstelle](https://fritz.support/resources/SmarthomeRestApiFRITZOS85.html). Bei unbekannten Feldern der Fenstererkennung, fehlenden oder mehrdeutigen Namen, nicht erreichbaren Kontakten oder einem Sonderbetrieb bleibt die Ansicht schreibgeschützt. Die Integration sendet nur `sensorMode` und bei externer Erkennung die vollständige Auswahl `externalSensorUids`. Der temporäre Fenster-offen-Modus, interne Empfindlichkeit, Heizzeiten, Vorlagen und Temperatursensoren werden nicht geschrieben.
 

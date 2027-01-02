@@ -1,6 +1,6 @@
 # Vorbereitung der Version 1.0
 
-Stand: 0.9.11 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+Stand: 0.9.12 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
 
 ## Projekt und Validierung
 
@@ -70,7 +70,8 @@ Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibt
 - [x] 0.9.9 am Einzelregler geprüft. Bei geschlossenen Fenstern einen vierten Kontakt hinzugefügt, alle vier Namen zurückgelesen und die ursprünglichen drei Kontakte wiederhergestellt. Die Fensteransicht einschließlich ihrer Revision, der Wochenplan und die angezeigten Reglereinstellungen entsprachen dem Ausgangsstand.
 - [x] Der Verlauf in Home Assistant zeigte nach der Wiederherstellung, dass der erste geöffnete zugeordnete Kontakt den Fenster-offen-Modus auslöste. Bei zwei gleichzeitig offenen Kontakten blieb der Modus aktiv, bis beide geschlossen waren. Ein weiterer offener Kontakt ohne Zuordnung zu diesem Regler hielt den Modus nicht aktiv.
 - [x] Beim gesonderten Öffnen und Schließen des vierten Kontakts reagierte der Regler, dem dieser Kontakt zugeordnet war. Der andere Regler blieb im normalen Betrieb. Geprüft wurde die Meldung der Fenstererkennung. Die tatsächliche Ventilstellung wurde dabei nicht gemessen.
-- [ ] Die separate Revision der Regleransicht wich nach dem Zurückstellen ab. In einer Simulation genügte es, die Reihenfolge derselben Kontakt-IDs zu ändern. Die Regleransicht berücksichtigt die Rohdaten, die Fensteransicht sortiert die Kontaktliste vor dem Vergleich. Die Ursache der Abweichung am Gerät ist offen.
+- [x] Die abweichende Reglerrevision mit 0.9.11 in der Simulation nachgestellt. Schon die Reihenfolge der verfügbaren oder der ausgewählten Kontakte änderte den Prüfwert. 0.9.12 vergleicht beide Listen bei gültiger Zuordnung unabhängig von ihrer Reihenfolge. Die ursprüngliche Geräteantwort liegt nicht vor.
+- [ ] Am Gerät erneut drei, vier und wieder drei Kontakte prüfen. Dabei Fensterzuordnung, Wochenplan, Reglerrevision und den separaten Prüfwert mit ursprünglicher Reihenfolge vergleichen.
 
 ## Freigabe und Katalog
 

@@ -141,6 +141,7 @@ class Windows(unittest.IsolatedAsyncioTestCase):
             externalSensorUids=["a", "c", "d"],
         )
         original = await self.op("window_read")
+        before = await self.op("regulator_read", include_source=True)
         self.assertEqual(original["selected"], [0, 2, 3])
         self.assertEqual(original["current"]["names"], ["Nord", "West", "Ost"])
         preview = await self.review([3, 0, 2, 1])
@@ -150,8 +151,12 @@ class Windows(unittest.IsolatedAsyncioTestCase):
         added = await self.commit(preview)
         self.assertEqual(added["current"], preview["after"])
         self.assertEqual(added, await self.op("window_read"))
+        self.assertNotEqual(before["revision"], (await self.op("regulator_read"))["revision"])
         restored = await self.commit(await self.review(original["selected"]))
         self.assertEqual(restored, original)
+        after = await self.op("regulator_read", include_source=True)
+        self.assertNotEqual(before.pop("sourceRevision"), after.pop("sourceRevision"))
+        self.assertEqual(before, after)
         self.assertEqual(await self.op("window_read"), original)
         self.assertEqual(
             self.writes,

@@ -96,6 +96,10 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
             self.h["temperatureOffset"].update(change["temperatureOffset"])
         else:
             self.h.update(change)
+        if self.effect == "reorder":
+            self.h["windowOpenMode"]["externalSensorUids"].reverse()
+        if self.effect == "other_contact":
+            self.h["windowOpenMode"]["externalSensorUids"] = ["a", "c"]
         if self.effect == "empty_placeholder":
             self.h["holidayPeriods"] = {
                 "periods": [],
@@ -378,6 +382,72 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.writes, [{"interfaces": {"thermostatInterface": {"boost": expected}}}]
         )
+
+    def contacts(self):
+        mode = self.h["windowOpenMode"]
+        mode.update(
+            sensorMode="external", externalAvailableSensors=["c", "a", "b"],
+            externalSensorUids=["b", "a"], internalDuration=10,
+        )
+        return mode
+
+    async def test_only_order_changes_during_review_save_and_readback(self):
+        mode = self.contacts()
+        initial = await self.op("read", include_source=True)
+        self.assertNotEqual(initial["sourceRevision"], initial["revision"])
+        self.assertNotIn("sourceRevision", await self.op("read"))
+        self.assertEqual(mode["externalSensorUids"], ["b", "a"])
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.op("review", revision=initial["sourceRevision"], draft=EXT)
+        mode["externalSensorUids"].reverse()
+        after = await self.op("read", include_source=True)
+        self.assertEqual(initial["revision"], after["revision"])
+        self.assertNotEqual(initial["sourceRevision"], after["sourceRevision"])
+        review = await self.op("review", revision=initial["revision"], draft=EXT)
+        mode["externalAvailableSensors"].reverse()
+        self.effect = "reorder"
+        result = await self.commit(review)
+        self.assertEqual(result["current"]["sensor"], EXT["sensor"])
+        self.assertEqual(len(self.writes), 1)
+        self.assertNotIn("windowOpenMode", self.writes[0]["interfaces"]["thermostatInterface"])
+
+    async def test_contact_change_invalidates_review(self):
+        mode = self.contacts()
+        for change in (
+            {"externalSensorUids": ["c", "a"]},
+            {"externalAvailableSensors": ["a", "b", "d"]},
+            {"externalSensorUids": ["a", "a", "b"]},
+            {"externalSensorUids": ["a", 1]},
+            {"internalDuration": 20},
+            {"sensorMode": "internal", "externalSensorUids": []},
+            {"unknown": True},
+        ):
+            with self.subTest(change=change):
+                review = await self.review(EXT)
+                with patch.dict(mode, change), self.assertRaisesRegex(api.Problem, "changed"):
+                    await self.commit(review)
+        self.assertFalse(self.writes)
+
+    async def test_contact_change_during_write_is_not_verified(self):
+        self.contacts()
+        self.effect = "other_contact"
+        review = await self.review(EXT)
+        with self.assertRaisesRegex(api.Problem, "verification"):
+            await self.commit(review)
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_malformed_and_unknown_modes_keep_order(self):
+        mode = self.contacts()
+        for change in (
+            {"externalSensorUids": ["a", "a"]},
+            {"externalSensorUids": ["d", "a"]},
+            {"sensorMode": "internal"},
+            {"unknown": True},
+        ):
+            with self.subTest(change=change), patch.dict(mode, change):
+                before = await self.op("read")
+                mode["externalAvailableSensors"] = list(reversed(mode["externalAvailableSensors"]))
+                self.assertNotEqual((await self.op("read"))["revision"], before["revision"])
 
     async def test_intervention(self):
         for change in (

@@ -146,7 +146,20 @@ class Snapshot:
     def ready(self):
         return not self.reason
 
+    def comparison_guard(self):
+        # Keep the original snapshot intact for diagnostics. Never sort other lists.
+        return {
+            **self.guard,
+            "windowOpenMode": windows.comparable_mode(self.guard["windowOpenMode"]),
+        }
+
     def revision(self):
+        return windows.revision(
+            [self.uid, self.name, self.comparison_guard(), self.choices, self.ready]
+        )
+
+    def source_revision(self):
+        """Order-sensitive reference for diagnosing differences from 0.9.11."""
         return windows.revision(
             [self.uid, self.name, self.guard, self.choices, self.ready]
         )
@@ -316,7 +329,7 @@ def verify(old, new, kind, expected, sent):
         return windows.revision(
             [
                 snapshot.choices,
-                {k: v for k, v in snapshot.guard.items() if k not in ignore},
+                {k: v for k, v in snapshot.comparison_guard().items() if k not in ignore},
             ]
         )
 

@@ -1,5 +1,10 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.12 · Prüfversion
+
+- Regler & Boost prüft die verfügbaren und die zugeordneten Fensterkontakte unabhängig von ihrer Reihenfolge. Das gilt vor dem Speichern und beim anschließenden Rücklesen. Andere Kontakte, ein geänderter Modus oder abweichende Einstellungen lösen weiterhin einen Konflikt aus.
+- Der administrative Leseaufruf `regulator_read` liefert mit `include_source: true` zur Diagnose zusätzlich `sourceRevision` nach dem Verfahren von 0.9.11. Für Änderungen gilt ausschließlich `revision`.
+
 ## 0.9.11 · Prüfversion
 
 - Beim Start und beim Neuladen holt das Panel die Liste der FRITZ!Boxen und die gewählte Ansicht in einer Anfrage an Home Assistant.
