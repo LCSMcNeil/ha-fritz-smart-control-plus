@@ -176,6 +176,12 @@ def weekly_schedule(events):
     return [dict(e) for e in ordered]
 
 
+def interval_schedule(rhythm):
+    require(isinstance(rhythm, dict) and set(rhythm) == {"onTime", "offTime"})
+    require(all(type(v) is int and 1 <= v <= 720 for v in rhythm.values()))
+    return dict(rhythm)
+
+
 def check_inactive(key, value):
     """Validate metadata on reads only. The revision still covers the raw timer."""
     require(key in EMPTY)
@@ -183,13 +189,16 @@ def check_inactive(key, value):
         return
     if key != "weekly" and value == {}:
         return
-    # FRITZ!OS can retain both sets of times when switching or disabling
+    # FRITZ!OS can retain daily, weekly and interval times when switching or disabling
     # schedules. Only accept complete, independently valid inactive plans.
     if key == "daily":
         daily_schedule(value)
         return
     if key == "weekly" and value != []:
         weekly_schedule(value)
+        return
+    if key == "rhythmic":
+        interval_schedule(value)
         return
     # Reject numeric 0 instead of False, even in nested disabled fields.
     require(json.dumps(value, sort_keys=True) == json.dumps(EMPTY[key], sort_keys=True))
@@ -209,10 +218,7 @@ def timer(data, *, reading=False):
     if mode == "daily":
         result[mode] = daily_schedule(data.get(mode))
     if mode == "rhythmic":
-        rhythm = data.get(mode)
-        require(isinstance(rhythm, dict) and set(rhythm) == {"onTime", "offTime"})
-        require(all(type(v) is int and 1 <= v <= 720 for v in rhythm.values()))
-        result[mode] = dict(rhythm)
+        result[mode] = interval_schedule(data.get(mode))
     if mode == "countdown":
         c = data.get(mode)
         require(isinstance(c, dict) and set(c) == {"time", "mode"})
@@ -448,7 +454,7 @@ def read(call, uid, name):
         "active": active,
         "timer": schedule,
         "retainedPlans": [
-            key for key in ("daily", "weekly")
+            key for key in ("daily", "weekly", "rhythmic")
             if schedule is not None and key != schedule["timerMode"] and raw_timer.get(key)
         ],
         "timerInfo": timer_info(unit.get("timer")) if schedule is None else None,

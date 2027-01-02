@@ -111,9 +111,8 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             self.unit["timer"] = deepcopy(body["timer"])
             if self.effect == "retain_plans":
                 self.unit["timer"] = {**previous, **self.unit["timer"]}
-                for key in ("countdown", "rhythmic"):
-                    if key not in body["timer"]:
-                        self.unit["timer"][key] = {}
+                if "countdown" not in body["timer"]:
+                    self.unit["timer"]["countdown"] = {}
             if self.effect == "retain_daily":
                 self.unit["timer"]["daily"] = previous["daily"]
         else:
@@ -585,11 +584,19 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         previous = disabled
         week = {"timerMode": "weekly", "weekly": weekly}
         day = {"timerMode": "daily", "daily": daily}
-        countdown = {"timerMode": "countdown", "countdown": {"mode": "turnOff", "time": 720}}
-        interval = {"timerMode": "rhythmic", "rhythmic": {"onTime": 720, "offTime": 720}}
+        countdown = {
+            "timerMode": "countdown",
+            "countdown": {"mode": "turnOff", "time": 720},
+        }
+        interval = {
+            "timerMode": "rhythmic",
+            "rhythmic": {"onTime": 720, "offTime": 720},
+        }
+        interval_saved = False
         for desired in (
             week, disabled, day, week, day, disabled,
             countdown, disabled, interval, disabled,
+            countdown, disabled, day, week, interval, disabled,
         ):
             self.writes.clear()
             review = await self.review(timer=desired)
@@ -602,11 +609,57 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.unit["timer"]["weekly"], weekly)
             self.assertEqual(saved["timer"], desired)
             self.assertIsNone(saved["timerInfo"])
-            self.assertEqual(
-                saved["retainedPlans"], [k for k in ("daily", "weekly") if k not in desired]
-            )
+            expected = [k for k in ("daily", "weekly") if k not in desired]
+            interval_saved |= desired == interval
+            if interval_saved:
+                self.assertEqual(self.unit["timer"]["rhythmic"], interval["rhythmic"])
+                if desired != interval:
+                    expected.append("rhythmic")
+            self.assertEqual(saved["retainedPlans"], expected)
             self.assertEqual((await self.op("plug_read"))["timer"], desired)
             previous = desired
+
+    async def test_disabled_retains_interval_and_invalidates_changed_preview(self):
+        rhythm = {"onTime": 720, "offTime": 720}
+        self.unit["timer"].update(timerMode="rhythmic", rhythmic=rhythm)
+        self.effect = "retain_plans"
+        disabled = {"timerMode": "disabled"}
+        saved = await self.commit(await self.review(timer=disabled))
+        self.assertEqual(saved["timer"], disabled)
+        self.assertEqual(saved["retainedPlans"], ["rhythmic"])
+        self.assertIsNone(saved["timerInfo"])
+        self.assertEqual(self.unit["timer"]["rhythmic"], rhythm)
+        target = {"timerMode": "countdown", "countdown": {"mode": "turnOff", "time": 5}}
+        with self.assertRaises(api.Problem):
+            await self.review(timer=dict(target, rhythmic=rhythm))
+        preview = await self.review(timer=target)
+        self.unit["timer"]["rhythmic"]["offTime"] = 719
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.commit(preview)
+        self.assertEqual(self.writes, [{"timer": disabled}])
+
+    async def test_retained_interval_rejects_malformed_and_ambiguous_data(self):
+        rhythm = {"onTime": 1, "offTime": 720}
+        for value in (
+            None, [], {"onTime": 1}, dict(rhythm, extra=True),
+            *(dict(rhythm, offTime=v) for v in (0, -1, 721, False, 2.5, "1")),
+        ):
+            with self.subTest(value=value):
+                self.unit["timer"]["rhythmic"] = value
+                report = await self.op("plug_read")
+                self.assertIsNone(report["timer"])
+                self.assertEqual(report["timerInfo"]["fields"], ["rhythmic"])
+        for key, value in (
+            ("rhytmic", rhythm),
+            ("countdown", {"time": 1, "mode": "turnOn"}),
+        ):
+            self.unit["timer"] = {"timerMode": "disabled", "rhythmic": rhythm, key: value}
+            report = await self.op("plug_read")
+            self.assertIsNone(report["timer"])
+            self.assertEqual(report["timerInfo"]["fields"], [key])
+            with self.assertRaises(api.Problem):
+                await self.review(timer={"timerMode": "rhythmic", "rhythmic": rhythm})
+        self.assertFalse(self.writes)
 
     async def test_duration_modes_keep_inactive_times_read_only(self):
         plans = {
@@ -634,7 +687,7 @@ class Plugs(unittest.IsolatedAsyncioTestCase):
         countdown = {"time": 5, "mode": "turnOff"}
         interval = {"onTime": 20, "offTime": 10}
         for mode, value, conflict in (
-            ("countdown", countdown, {"rhythmic": interval}),
+            ("countdown", countdown, {"rhythmic": dict(interval, onTime=0)}),
             ("rhythmic", interval, {"countdown": countdown}),
         ):
             for extra in (

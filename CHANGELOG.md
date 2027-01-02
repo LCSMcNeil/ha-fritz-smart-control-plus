@@ -1,5 +1,10 @@
 # FRITZ!Smart Control Plus
 
+## 0.9.9 · Prüfversion
+
+- Die FRITZ!Box kann beim Abschalten die beiden Minutenwerte des Intervalls behalten. Die Integration erkennt vollständige, gültige Intervallzeiten als gespeicherten Plan, wenn die Box einen anderen Modus meldet.
+- Für aktive und gespeicherte Intervalle gelten dieselben Grenzen von 1 bis 720 Minuten je Phase. Änderungen an einer der Zeiten machen eine offene Vorschau ungültig. Zusätzliche Countdown-Regeln bleiben gesperrt.
+
 ## 0.9.8 · Prüfversion
 
 - Bei Countdown und Intervall bleiben gültige Tages- und Wochenzeiten der Box lesbar. Die Integration meldet die Namen der gespeicherten Pläne und übermittelt beim Speichern nur die gewählte Regel.

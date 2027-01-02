@@ -1,6 +1,6 @@
 # Vorbereitung der Version 1.0
 
-Stand: 0.9.8 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
+Stand: 0.9.9 (Prüfversion). Diese Liste dokumentiert den Weg zur ersten regulären Veröffentlichung. Die Integration kann bereits über ihren GitHub-Link installiert werden.
 
 ## Projekt und Validierung
 
@@ -42,7 +42,7 @@ Die folgenden Prüfungen fanden mit echten Geräten an einer FRITZ!Box 6660 Cabl
 
 Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibtests und reale Vorschauen vor. Eine erfolgreich erzeugte Vorschau ersetzt keine bestätigte Änderung. Beim Heizplan wurde die gespeicherte Konfiguration geprüft; eine physische Ventilbewegung war nicht Gegenstand dieses Tests.
 
-### Gespeicherte Tages- und Wochenzeiten
+### Gespeicherte Tages-, Wochen- und Intervallzeiten
 
 - Bei der FRITZ!Smart Energy 200 mit Firmware 04.32 blieb nach dem Abschalten ein Feld `daily` im Modus `disabled` erhalten. Version 0.9.4 sperrte daraufhin die Timerbearbeitung.
 - [x] 0.9.5 prüft gespeicherte Tageszeiten im deaktivierten Modus mit denselben Regeln wie aktive Tageszeiten. Tests decken das Abschalten, erneute Bearbeiten, zwischenzeitliche Änderungen und ungültige Kombinationen ab.
@@ -51,7 +51,9 @@ Für die weiteren Funktionen liegen weiterhin überwiegend synthetische Schreibt
 - [x] 0.9.6 auf einer FRITZ!Smart Energy 200 (04.32) nachgestellt. Beim Wechsel zum Wochenplan meldete die Box zusätzlich Tageszeiten. Nach dem manuellen Abschalten meldete sie weiterhin Wochenzeiten. Die vorherige Version konnte beide Antworten nicht bestätigen. Das Relais blieb eingeschaltet.
 - [x] 0.9.7 auf der FRITZ!Smart Energy 200 geprüft. Bei ausgeschalteter Zeitschaltung die gespeicherten Zeiten eingelesen, den Wochenplan geprüft, gespeichert und wieder deaktiviert. Die abschließende Revision entsprach dem Ausgangsstand. Das Relais blieb eingeschaltet.
 - [x] 0.9.7 am Einzelregler geprüft. Den Sommerzeitraum um einen Tag verschoben und über die Wochenvorlage wiederhergestellt. Alle sieben Tage, der Sommerbetrieb und die Revision entsprachen dem Ausgangsstand.
-- [ ] 0.9.8 mit gespeicherten Tages- und Wochenzeiten prüfen. Countdown und Intervall einzeln speichern, zurücklesen und jeweils wieder deaktivieren. Den Schaltzustand und die Revision mit dem Ausgangsstand vergleichen.
+- [x] 0.9.8 auf der FRITZ!Smart Energy 200 geprüft. Countdown bei gespeicherten Tages- und Wochenzeiten aktiviert, zurückgelesen und wieder deaktiviert. Die Revision entsprach anschließend dem Ausgangsstand.
+- [x] 0.9.8 hat auch das Intervall mit beiden gespeicherten Plänen korrekt zurückgelesen. Nach dem Abschalten meldete die Box den Modus `disabled` und zusätzlich `rhythmic`. Die Revision änderte sich und die Timerbearbeitung war gesperrt. Bei beiden Tests war das Relais bei allen Abfragen eingeschaltet. Ein vollständiger zeitlicher Ablauf wurde nicht geprüft.
+- [ ] 0.9.9 mit den gespeicherten Intervallzeiten auslesen und die Vorschauen für Countdown und Intervall prüfen.
 - [ ] Weitere Wechsel zwischen den Timermodi an einer geeigneten Testlast prüfen. Die automatisierten Tests für 0.9.6 simulieren alle 20 gerichteten Wechsel und fünf unveränderte Eingaben. Sie können nicht nachweisen, welche inaktiven Felder die jeweilige Firmware beibehält.
 
 ## Freigabe und Katalog
