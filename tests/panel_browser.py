@@ -69,6 +69,7 @@ panel.hass={themes:{darkMode:false},callWS:async m=>{
     if(m.ticket!=="reg"||m.confirm!==true||m.draft)throw Error();
     regWrites++;
     if(next.boost){reg.ready=false;reg.reason="boost";reg.current.boost={enabled:true,endTime:1800000000}}
+    else if(next.holiday?.periods.length===0)reg.current.holiday={periods:[]};
     else Object.assign(reg.current,next);
     return structuredClone(reg);
  }
@@ -195,7 +196,16 @@ def test(browser, width, height):
     click("review")
     assert "-2,5 °C" in page.locator("dialog").inner_text()
     click("cancel")
-    click("undoReg")
+    for offset in ("0.5", "0"):
+        page.locator('[data-key="offset"]').select_option(offset)
+        click("review")
+        assert page.evaluate("next") == {
+            "sensor": {"mode": "internal", "offset": float(offset)}
+        }
+        click("commit")
+        if offset == "0.5":
+            click("editReg-sensor")
+    assert page.evaluate("regWrites") == 3
     click("editReg-holiday")
     click("addTrip")
     assert page.locator('[data-a="review"]').is_disabled()
@@ -213,7 +223,33 @@ def test(browser, width, height):
     assert "02.01. 02:00" in page.locator("dialog").inner_text()
     click("cancel")
     click("removeTrip-0")
+    assert page.locator('[data-a="review"]').is_disabled()
+    click("addTrip")
+    for i, start in enumerate((35, 283)):
+        if i:
+            click("addTrip")
+        for field, day in (("startTime", start), ("endTime", start + 1)):
+            page.locator(f'[data-key="period-{i}-{field}-date"]').select_option(
+                str(day * 1440)
+            )
+    page.locator('[data-key="temp"]').select_option("18")
+    click("review")
+    assert len(page.evaluate("next.holiday.periods")) == 2
+    click("commit")
+    click("editReg-holiday")
+    click("removeTrip-0")
+    click("removeTrip-0")
+    click("review")
+    assert page.evaluate("next.holiday") == {
+        "periods": [], "temperature": {"mode": "temperature", "celsius": 18}
+    }
+    click("commit")
+    assert "Kein Urlaub eingetragen" in page.locator(".regGrid").inner_text()
+    click("editReg-holiday")
+    click("addTrip")
+    assert page.locator('[data-key="temp"]').input_value() == "16"
     click("undoReg")
+    assert page.evaluate("regWrites") == 5
     click("editReg-summer")
     page.locator('[data-key="enabled"]').select_option("no")
     click("review")
@@ -225,7 +261,7 @@ def test(browser, width, height):
     click("review")
     assert "20 Minuten" in page.locator("dialog").inner_text()
     click("commit")
-    assert page.evaluate("regWrites") == 2
+    assert page.evaluate("regWrites") == 6
     assert "Boost aktiv" in page.locator("main").inner_text()
     assert page.locator('[data-a="editReg-boost"]').count() == 0
     page.evaluate("""() => {
@@ -236,7 +272,7 @@ def test(browser, width, height):
     click("reload")
     assert page.locator('[data-a="editReg-boost"]').is_enabled()
     assert "Boost aktiv" not in page.locator("main").inner_text()
-    assert page.evaluate("regWrites") == 2
+    assert page.evaluate("regWrites") == 6
     check()
     click("weekView")
     check()

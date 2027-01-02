@@ -127,7 +127,7 @@ Zeiträume über den Jahreswechsel sind möglich. Der Editor blockiert Überschn
 
 Jede Vorschau ist fünf Minuten gültig und an Benutzer, Box, Gerät und den geprüften Zustand gebunden. Vor der Bestätigung liest die Integration die Konfiguration erneut. Sie sendet höchstens eine Änderung und liest danach bei verzögerter Rückmeldung bis zu dreimal nach. Für diese Funktionen entstehen keine HA-Automationen.
 
-Im [Praxistest](docs/freigabe-1.0.md) mit einem FRITZ!Smart Thermo 302 kehrte der Regler nach fünf Minuten Boost selbstständig zu Eco zurück. Die Integration sendete keinen zweiten Schaltbefehl. Die Rückmeldung der Box bestätigt den Betriebsmodus. Der tatsächliche Heizwasserdurchfluss lässt sich daraus nicht ablesen.
+In den [Praxistests](docs/freigabe-1.0.md) mit einem FRITZ!Smart Thermo 302 bestätigte die Box den manuellen Offset, den Wechsel zu einer FRITZ!Smart Energy 200 als Temperaturquelle und die Rückkehr zum internen Sensor. Auch zwei künftige Urlaubszeiträume ließen sich gemeinsam speichern und wieder entfernen. Der Regler kehrte nach fünf Minuten Boost selbstständig zu Eco zurück. Die Integration sendete keinen zweiten Schaltbefehl. Die Rückmeldung der Box bestätigt den Betriebsmodus. Der tatsächliche Heizwasserdurchfluss lässt sich daraus nicht ablesen.
 
 ## Bisheriger Dialog für Temperatursensor und Boost ab 0.3.1
 

@@ -151,6 +151,34 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
             {"sensorMode": "internal", "internalOffset": -2.5},
         )
 
+    async def test_offset_round_trip_and_external_sensor_selection(self):
+        self.rows.append(dict(self.probe, UID="first", name="Another probe"))
+        raw = self.h["temperatureOffset"]
+        raw["externalAvailableSensors"].append("first")
+        original = await self.op("read")
+        self.assertEqual(original["choices"], ["Another probe", "Probe"])
+        for offset in (0.5, 0):
+            draft = {"sensor": {"mode": "internal", "offset": offset}}
+            result = await self.commit(await self.review(draft))
+            self.assertEqual(result["current"]["sensor"], draft["sensor"])
+        self.assertEqual(await self.op("read"), original)
+
+        chosen = {"sensor": {"mode": "external", "index": 1}}
+        preview = await self.review(chosen)
+        raw["externalAvailableSensors"].reverse()
+        with self.assertRaisesRegex(api.Problem, "changed"):
+            await self.commit(preview)
+        self.assertEqual(len(self.writes), 2)
+        self.assertEqual((await self.op("read"))["choices"], original["choices"])
+        preview = await self.review(chosen)
+        self.rows.reverse()
+        selected = await self.commit(preview)
+        self.assertEqual(selected["current"]["sensor"], chosen["sensor"])
+        self.assertEqual(raw["externalSensorUid"], "probe")
+        await self.commit(await self.review({"sensor": original["current"]["sensor"]}))
+        self.assertEqual((await self.op("read"))["current"], original["current"])
+        self.assertEqual(len(self.writes), 4)
+
     async def test_unsafe_sensors(self):
         for row in (
             dict(self.probe, isConnected=False),
@@ -189,6 +217,27 @@ class Regulator(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["current"]["holiday"], {"periods": []})
         self.assertNotIn("unknown", str(self.writes))
         self.assertEqual(len(self.writes), 3)
+
+    async def test_two_holidays_then_clear_preserves_summer_and_week(self):
+        self.h["holidayPeriods"] = deepcopy(regulator.EMPTY_HOLIDAY)
+        initial = await self.op("read")
+        periods = [trip(35 * DAY + 720, 36 * DAY + 720), trip(283 * DAY, 284 * DAY)]
+        draft = vacation(*periods)
+        result = await self.commit(await self.review(draft))
+        self.assertEqual(result["current"]["holiday"], draft["holiday"])
+        self.assertEqual(result["current"]["summer"], initial["current"]["summer"])
+        with self.assertRaises(api.Problem):
+            await self.review({"holiday": {"periods": []}})
+        self.effect = "empty_placeholder"
+        restored = await self.commit(await self.review(vacation()))
+        self.assertEqual(restored, initial)
+        self.assertEqual(
+            self.writes,
+            [
+                {"interfaces": {"thermostatInterface": {"holidayPeriods": d["holiday"]}}}
+                for d in (draft, vacation())
+            ],
+        )
 
     async def test_placeholder_is_read_only(self):
         empty = {"periods": [], "temperature": {"mode": "unknown"}}
